@@ -14,12 +14,24 @@ subsistema `1043:3241`) con Fedora 45, PipeWire 1.6, WirePlumber 0.5 y GNOME.
   de los valores que trae el ajuste de Dolby de tu modelo y recuerdan tus cambios.
 - **Ecualizador:** inteligente (Detallado, Equilibrado, Cálido) y manual de 10 bandas.
 - **Efectos:** sonido envolvente, realce de diálogos y volumen uniforme.
-- **Películas y juegos 5.1/7.1:** cada canal se sitúa alrededor de ti, en altavoces o
-  en auriculares con cable.
-- **Altavoces y auriculares por separado:** el cambio es automático. La corrección y
-  la protección de los altavoces nunca se aplican a los auriculares.
+- **Películas y juegos 5.1/7.1:** cada canal se sitúa alrededor de ti.
+- **Cualquier salida:** altavoces del portátil, auriculares con cable, Bluetooth, USB
+  (también adaptadores de 2,4 GHz) y HDMI. El cambio es automático.
+- **Se integra con el escritorio:** respeta el tema, las animaciones y la preferencia
+  de movimiento reducido del sistema.
 
-HDMI y Bluetooth suenan sin cambios.
+## Salidas
+
+| Salida | Se trata como | Qué recibe |
+| --- | --- | --- |
+| Altavoces del portátil | Altavoces internos | Todo, con su corrección y protección |
+| Cable, Bluetooth, USB | Auriculares | Perfil, ecualizador, efectos y envolvente binaural |
+| Altavoz Bluetooth o USB que se identifica como tal, HDMI estéreo | Altavoces externos | Lo mismo, con envolvente para altavoces |
+| Llamadas por Bluetooth, HDMI o USB multicanal | Sin cambios | El sonido original |
+
+La corrección de los altavoces internos no se aplica a ninguna otra salida. Muchos
+adaptadores USB no dicen qué son: si la app se equivoca, cámbialo en **Tipo de
+salida**. La elección se recuerda para cada dispositivo.
 
 ## Qué no es
 
@@ -64,8 +76,8 @@ Para comparar con justicia, iguala el volumen: lo más fuerte suele parecer mejo
 | `src/speaker_tuning.c` | Procesador LADSPA: 7.1 de entrada, estéreo de salida, 26 ms, cerca del 1 % de un núcleo |
 | `vivobook_sound/tuning.py` | Lee el XML de Dolby |
 | `vivobook_sound/engine.py` | Ajustes, configuración del filtro y cambios en vivo |
-| `vivobook_sound/app.py` | Interfaz GTK 4 / libadwaita |
-| `wireplumber/speaker-tuning.lua` | Avisa de la salida activa y del volumen |
+| `vivobook_sound/app.py`, `motion.py` | Interfaz GTK 4 / libadwaita y animaciones |
+| `wireplumber/speaker-tuning.lua` | Reconoce la salida en uso y mueve el filtro hasta ella |
 | `tools/find-tuning.sh` | Localiza el ajuste en Windows |
 
 El filtro corre en `filter-chain.service`, aparte del servidor de audio: si falla, el
@@ -77,6 +89,8 @@ sonido sigue sin él. La base acústica y las fuentes están en
 ```bash
 make test
 python3 tests/screenshot.py CARPETA
+python3 tests/motion_check.py     # animaciones
+python3 tests/outputs_check.py    # tipos de salida; corta el sonido unos segundos
 journalctl --user -u filter-chain -u wireplumber -b
 ```
 

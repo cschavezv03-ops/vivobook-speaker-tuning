@@ -28,6 +28,7 @@ Windows según [ASUS](https://www.asus.com/us/support/faq/1042583/).
 - **El centro no se toca:** las ganancias son relativas a él, de modo que las voces
   conservan el timbre y una fuente mono sale idéntica.
 - Posiciones de ±30° y ±110° como en ITU-R BS.775; ±145° para los traseros de 7.1.
+- **Altavoces externos:** se suponen a ±15°, como los de un monitor o televisor.
 - Intensidad inicial del 70 %: decisión propia.
 
 ## Voces, volumen y oído
@@ -39,7 +40,8 @@ Windows según [ASUS](https://www.asus.com/us/support/faq/1042583/).
 - **Volumen bajo:** curvas isofónicas ISO 226:2003, con la tabla de
   [IoSR (Universidad de Surrey)](https://github.com/IoSR-Surrey/MatlabToolbox).
   Supone 75 fonios a volumen máximo; no se ha medido el nivel real del portátil.
-- **Auriculares:** sin el refuerzo de +6 dB. La
+- **Auriculares:** sin el refuerzo de +6 dB. No se corrige la respuesta de cada modelo.
+  La
   [OMS](https://www.who.int/news-room/questions-and-answers/item/deafness-and-hearing-loss-safe-listening)
   aconseja no pasar del 60 % del volumen y no superar 80 dB durante 40 horas semanales.
 
