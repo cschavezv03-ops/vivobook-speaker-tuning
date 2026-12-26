@@ -1,85 +1,82 @@
-# Vivobook Speaker Tuning
+# Vivobook Sound
 
-Lleva a Fedora el ajuste de altavoces que Dolby Atmos aplica en Windows. Está
-hecho para el ASUS Vivobook S 16 M3607HA (Realtek ALC256, subsistema
-`1043:3241`) con Fedora 45, PipeWire 1.6 y WirePlumber 0.5.
+Panel de sonido para portátiles ASUS Vivobook en Fedora: perfiles, ecualizador y
+sonido envolvente, a partir del ajuste de altavoces que Dolby Atmos usa en Windows.
 
-En Windows, los altavoces internos suenan mejor porque el controlador Dolby DAX3
-corrige su respuesta con un ajuste medido para cada modelo. En Linux el audio
-llega a los altavoces sin ningún procesado. Este proyecto lee ese ajuste de tu
-propia instalación de Windows y lo aplica con un plugin LADSPA dentro de PipeWire.
+![Ventana principal](docs/ventana.png)
 
-## Qué se aplica
+Desarrollado y probado en un ASUS Vivobook S 16 M3607HA (Realtek ALC256,
+subsistema `1043:3241`) con Fedora 45, PipeWire 1.6, WirePlumber 0.5 y GNOME.
 
-| Etapa del perfil `music` | Origen de los valores | Fidelidad |
-| --- | --- | --- |
-| Ecualización del altavoz, 20 bandas | XML de Dolby | Mismas ganancias por banda |
-| Refuerzo de volumen (+6 dB) y limitador | XML de Dolby; limitador propio | Aproximada |
-| Compresor de 3 grupos | XML de Dolby; tiempos propios | Aproximada |
-| Regulador de 20 bandas, protege el altavoz | XML de Dolby; tiempos propios | Aproximada |
-| Ecualización inteligente | Curva y cantidad del XML; algoritmo propio | Aproximada |
+## Qué ofrece
 
-No es Dolby Atmos ni contiene código de Dolby. Los algoritmos de Dolby son
-cerrados, así que el resultado se acerca al de Windows, pero no es idéntico. No
-se ha comparado con un micrófono. Tampoco se decodifican pistas Atmos ni se
-virtualiza el sonido envolvente; el perfil `music` de Windows tampoco lo hace.
+- **Seis perfiles:** Dinámico, Película, Música, Juego, Voz y Personalizado. Parten
+  de los valores que trae el ajuste de Dolby de tu modelo y recuerdan tus cambios.
+- **Ecualizador:** inteligente (Detallado, Equilibrado, Cálido) y manual de 10 bandas.
+- **Efectos:** sonido envolvente, realce de diálogos y volumen uniforme.
+- **Películas y juegos 5.1/7.1:** cada canal se sitúa alrededor de ti, en altavoces o
+  en auriculares con cable.
+- **Altavoces y auriculares por separado:** el cambio es automático. La corrección y
+  la protección de los altavoces nunca se aplican a los auriculares.
 
-El filtro actúa solo con los altavoces internos. Con auriculares, HDMI o
-Bluetooth el audio pasa sin cambios.
+HDMI y Bluetooth suenan sin cambios.
+
+## Qué no es
+
+No es Dolby Atmos ni contiene código de Dolby. Los valores del ajuste son los de
+Dolby; los algoritmos son propios, así que el resultado se parece al de Windows, pero
+no es idéntico. No se ha comparado con micrófono. Los objetos y la altura de una
+pista Atmos no se decodifican: se usa su base 5.1 o 7.1.
 
 ## Instalación
 
-Requiere `gcc`, `make`, `python3`, `pactl` y una partición de Windows con el
-controlador de audio de ASUS. No necesita `sudo`.
+Requiere `gcc`, `make`, `python3-gobject`, `libadwaita` 1.7 o posterior, `pactl` y una
+partición de Windows con el controlador de audio de ASUS. No necesita `sudo`.
 
 ```bash
 ./install.sh
 ```
 
-La primera vez monta la partición de Windows en solo lectura, copia el ajuste a
-`~/.local/share/vivobook-speaker-tuning/` y la desmonta. GNOME puede pedir la
-contraseña. Si la partición usa BitLocker, desbloquéala antes e indica la ruta:
+La primera vez monta Windows en solo lectura, copia el ajuste y la desmonta; GNOME
+puede pedir la contraseña. Con BitLocker, desbloquéala antes y usa
+`./install.sh --windows RUTA`. También acepta `--xml ARCHIVO`.
+
+Después, abre **Vivobook Sound** desde el menú de aplicaciones.
+
+`./uninstall.sh` lo quita todo menos tus ajustes, que quedan en
+`~/.config/vivobook-speaker-tuning`.
+
+## Terminal
 
 ```bash
-./install.sh --windows /ruta/a/windows
-```
-
-También acepta `--xml ARCHIVO` y `--profile NOMBRE`. De los otros perfiles
-(`dynamic`, `movie`, `game`, `voice`) se aplican las etapas de la tabla; no se
-implementan el nivelador de volumen, el realce de diálogos ni el virtualizador.
-
-## Uso
-
-Se inicia con la sesión. Para comparar con el sonido original:
-
-```bash
-speaker-tuning off
 speaker-tuning on
+speaker-tuning off
+speaker-tuning profile movie
+speaker-tuning status
 ```
 
-Con el ajuste activo todo suena más fuerte, y lo más fuerte suele parecer mejor.
-Para comparar con justicia, iguala el volumen.
+Para comparar con justicia, iguala el volumen: lo más fuerte suele parecer mejor.
 
-Para quitarlo todo: `./uninstall.sh`.
+## Cómo está hecho
 
-## Cómo funciona
+| Parte | Función |
+| --- | --- |
+| `src/speaker_tuning.c` | Procesador LADSPA: 7.1 de entrada, estéreo de salida, 26 ms, cerca del 1 % de un núcleo |
+| `vivobook_sound/tuning.py` | Lee el XML de Dolby |
+| `vivobook_sound/engine.py` | Ajustes, configuración del filtro y cambios en vivo |
+| `vivobook_sound/app.py` | Interfaz GTK 4 / libadwaita |
+| `wireplumber/speaker-tuning.lua` | Avisa de la salida activa y del volumen |
+| `tools/find-tuning.sh` | Localiza el ajuste en Windows |
 
-- `src/speaker_tuning.c`: el procesador. Trabaja por STFT (1024 muestras) y
-  añade 26 ms de latencia.
-- `tools/find-tuning.sh`: localiza el XML del códec en Windows.
-- `tools/dax2conf.py`: convierte el XML en un filtro de PipeWire. `--dump`
-  muestra el ajuste.
-- `wireplumber/speaker-tuning.lua`: desactiva el filtro cuando la salida activa
-  no son los altavoces.
-
-El filtro corre en `filter-chain.service`, separado del servidor de audio: si
-falla, el sonido sigue funcionando sin él.
+El filtro corre en `filter-chain.service`, aparte del servidor de audio: si falla, el
+sonido sigue sin él. La base acústica y las fuentes están en
+[docs/audio.md](docs/audio.md).
 
 ## Pruebas y diagnóstico
 
 ```bash
 make test
-systemctl --user status filter-chain
+python3 tests/screenshot.py CARPETA
 journalctl --user -u filter-chain -u wireplumber -b
 ```
 
@@ -88,5 +85,3 @@ Las pruebas necesitan `python3-numpy`.
 ## Licencia
 
 MIT. Los XML de Dolby son propietarios: no se incluyen y `.gitignore` los excluye.
-La lectura del formato se apoya en lo documentado por
-[thinkpad-dolby-pipewire](https://github.com/Lucacux/thinkpad-dolby-pipewire).
