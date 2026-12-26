@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vivobook Sound
+GenericName=Ecualizador y sonido envolvente
+Comment=Perfiles, ecualizador y sonido envolvente para tu portátil
+Exec=vivobook-sound
+Icon=io.github.cschavezv03_ops.VivobookSound
+Categories=AudioVideo;Audio;Mixer;GTK;
+Keywords=sonido;audio;ecualizador;altavoces;auriculares;envolvente;dolby;atmos;
+StartupNotify=true

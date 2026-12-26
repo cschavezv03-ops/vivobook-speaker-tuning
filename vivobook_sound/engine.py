@@ -220,6 +220,9 @@ class Live:
                                for k, v in values.items()}
         raise EngineError("filter not running")
 
+    def default_sink(self):
+        return self._output("pactl", "get-default-sink").strip()
+
     def forget(self):
         """The filter may have restarted: look it up and send all again."""
         self._node, self._sent = None, {}

@@ -17,6 +17,11 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+python3 -c 'import gi; gi.require_version("Adw", "1")
+from gi.repository import Adw; Adw.ToggleGroup' 2>/dev/null || {
+    echo "Missing GTK 4 for Python: sudo dnf install python3-gobject libadwaita" >&2
+    exit 1
+}
 make --no-print-directory
 
 if [ -n "$xml" ]; then
@@ -40,7 +45,7 @@ echo "Speakers: $sink"
 mkdir -p "$conf/pipewire/filter-chain.conf.d" "$conf/wireplumber/wireplumber.conf.d" \
          "$conf/systemd/user/filter-chain.service.d"
 rm -rf "$app/app"
-install -Dm644 -t "$app/app/vivobook_sound" vivobook_sound/*
+install -Dm644 -t "$app/app/vivobook_sound" vivobook_sound/*.py
 PYTHONPATH=$app/app python3 -m vivobook_sound.cli setup --sink "$sink"
 install -Dm755 build/speaker_tuning.so "$HOME/.local/lib/ladspa/speaker_tuning.so"
 mkdir -p "$HOME/.local/bin"
@@ -50,6 +55,11 @@ for command in cli:speaker-tuning app:vivobook-sound; do
            "$app/app" "${command%:*}" > "$target"
     chmod 755 "$target"
 done
+id=io.github.cschavezv03_ops.VivobookSound
+install -Dm644 data/icon.svg "$data/icons/hicolor/scalable/apps/$id.svg"
+mkdir -p "$data/applications"
+sed "s|^Exec=.*|Exec=$HOME/.local/bin/vivobook-sound|" data/app.desktop \
+    > "$data/applications/$id.desktop"
 install -Dm644 wireplumber/speaker-tuning.lua \
         "$data/wireplumber/scripts/speaker-tuning.lua"
 cat > "$conf/wireplumber/wireplumber.conf.d/speaker-tuning.conf" <<CONF
