@@ -42,7 +42,7 @@ def run(application):
     app.load_css()
     engine.write_filter = lambda settings: None
     state = pathlib.Path(tempfile.mkdtemp()) / "state.json"
-    settings = engine.Settings(tuning.read(engine.TUNING_FILE), state)
+    settings = engine.Settings(tuning.load(engine.TUNING_FILE), state)
     live = FakeLive()
     window = app.Window(application, settings, live)
     window.set_default_size(820, 900)

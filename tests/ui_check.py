@@ -79,7 +79,7 @@ def child(language, scale, out):
         app.load_icons()
         state = pathlib.Path(tempfile.mkdtemp()) / "state.json"
         window = app.Window(application, engine.Settings(
-            tuning.read(engine.TUNING_FILE), state), FakeLive())
+            tuning.load(engine.TUNING_FILE), state), FakeLive())
         window.profile_buttons["movie"].set_active(True)
         window.present()
         widths = list(WIDTHS)

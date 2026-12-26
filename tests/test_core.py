@@ -1,4 +1,6 @@
 import ast
+import contextlib
+import io
 import json
 import pathlib
 import re
@@ -77,6 +79,55 @@ class Tuning(Base):
                      make_xml(right="x"), make_xml(skip="movie")):
             with self.assertRaises(tuning.TuningError):
                 self.read(text)
+
+
+class Neutral(Base):
+    """Laptops without a tuning from the manufacturer."""
+
+    def neutral(self, profile):
+        s = engine.Settings(tuning.load(self.dir / "missing.xml"), self.state)
+        s.general["profile"] = profile
+        return s
+
+    def test_same_structure_as_a_real_one(self):
+        def shape(value):
+            if isinstance(value, dict):
+                return {k: shape(v) for k, v in value.items()}
+            return len(value) if isinstance(value, list) else None
+        self.assertEqual(shape(tuning.load(self.dir / "missing.xml")),
+                         shape(self.read(make_xml())))
+
+    def test_damaged_file_does_not_stop_the_program(self):
+        path = self.dir / "bad.xml"
+        path.write_text("not xml")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertTrue(tuning.load(path)["neutral"])
+        self.assertIn("neutral", err.getvalue())
+
+    def test_internal_speakers_are_not_pushed(self):
+        # Without effects the sound must come out as it went in, on any output.
+        rng = np.random.default_rng(2)
+        x = np.repeat(rng.normal(0, 0.05, (48000, 1)), 2, axis=1)
+        s = self.neutral("custom")
+        for output in (0, 1, 2):
+            y, lat = process(x, {**s.controls(), "Output": output})
+            np.testing.assert_allclose(y[lat + 4096:40000], x[4096:40000 - lat],
+                                       atol=2e-3)
+
+    def test_every_profile_stays_below_full_scale(self):
+        rng = np.random.default_rng(3)
+        x = np.clip(rng.normal(0, 0.35, (96000, 2)), -1, 1)
+        for profile in tuning.PROFILES:
+            for output in (0, 1, 2):
+                y, _ = process(x, {**self.neutral(profile).controls(),
+                                   "Output": output})
+                self.assertLess(np.abs(y).max(), 1, profile)
+
+    def test_smart_equalizer_names_describe_the_sound(self):
+        ieq = tuning.load(self.dir / "missing.xml")["ieq"]
+        tilt = {name: np.mean(c[12:17]) - np.mean(c[:4]) for name, c in ieq.items()}
+        self.assertGreater(tilt["detailed"], tilt["balanced"] + 2)
+        self.assertLess(tilt["warm"], tilt["balanced"] - 2)
 
 
 class Hearing(unittest.TestCase):

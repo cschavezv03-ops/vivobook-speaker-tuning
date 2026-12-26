@@ -49,3 +49,16 @@ Windows según [ASUS](https://www.asus.com/us/support/faq/1042583/).
 
 Virtualización de altura, clasificación automática del contenido del perfil Dinámico y
 graves virtuales (el ajuste de este modelo los lleva desactivados).
+
+## Ajuste neutro
+
+Se usa cuando no hay ajuste del fabricante. Está en `vivobook_sound/neutral.py` y sus
+valores son decisiones propias, no tomadas de los archivos de Dolby:
+
+- **Altavoces internos:** sin corrección, aumento de volumen, compresor ni regulador.
+  Solo actúa el limitador de picos.
+- **Ecualizador inteligente:** «Equilibrado» busca un nivel parejo hasta 4 kHz y luego
+  una caída gradual, como la de la música grabada. «Detallado» y «Cálido» lo inclinan
+  hacia los agudos o los graves. Actúa al 50 %.
+- **Perfiles:** qué efectos lleva cada uno y con qué intensidad. No se han comparado
+  con mediciones ni con pruebas de escucha.

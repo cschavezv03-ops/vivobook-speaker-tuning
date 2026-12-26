@@ -6,7 +6,7 @@ from . import engine, tuning
 
 
 def load():
-    return engine.Settings(tuning.read(engine.TUNING_FILE))
+    return engine.Settings(tuning.load(engine.TUNING_FILE))
 
 
 def apply(settings):
@@ -25,7 +25,7 @@ def main(argv=None):
     sub.add_parser("profile", help="choose a profile").add_argument(
         "name", choices=list(tuning.PROFILES))
     setup = sub.add_parser("setup")  # used by install.sh
-    setup.add_argument("--sink", required=True)
+    setup.add_argument("--sink", default="")
     args = ap.parse_args(argv)
 
     try:
@@ -43,12 +43,13 @@ def main(argv=None):
             settings.general["profile"] = args.name
             apply(settings)
         _, values, output = engine.Live().find()
-    except (tuning.TuningError, engine.EngineError) as err:
+    except engine.EngineError as err:
         print(f"speaker-tuning: {err}", file=sys.stderr)
         return 1
     print(f"{'on' if values.get('Enabled', 0) > 0.5 else 'off'}, "
           f"profile {settings.profile}, "
-          f"output {(output or {}).get('kind', 'unknown')}")
+          f"output {(output or {}).get('kind', 'unknown')}, "
+          f"{'neutral' if settings.tuned['neutral'] else 'manufacturer'} tuning")
     return 0
 
 

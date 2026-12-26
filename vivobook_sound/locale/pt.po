@@ -189,12 +189,6 @@ msgstr "Reconhecida automaticamente"
 msgid "Undo"
 msgstr "Desfazer"
 
-msgid "The speaker tuning is missing"
-msgstr "Falta o ajuste dos alto-falantes"
-
-msgid "Run install.sh to copy it from your Windows partition."
-msgstr "Execute install.sh para copiá-lo da sua partição do Windows."
-
 msgid "Intensity: {name}"
 msgstr "Intensidade: {name}"
 
@@ -213,8 +207,8 @@ msgstr "Como tratar “{device}”"
 msgid "Recognized as: {kind}"
 msgstr "Reconhecida como: {kind}"
 
-msgid "Uses the speaker tuning the manufacturer includes for your laptop. Not affiliated with Dolby or ASUS, and contains none of their code."
-msgstr "Usa o ajuste de alto-falantes que o fabricante inclui para o seu notebook. Não é afiliado à Dolby nem à ASUS e não contém código delas."
+msgid "Improves the sound of your laptop and of what you connect to it. Uses the manufacturer’s speaker tuning when available. Not affiliated with Dolby or ASUS, and contains none of their code."
+msgstr "Melhora o som do seu notebook e do que você conectar a ele. Se disponível, usa o ajuste de alto-falantes do fabricante. Não é afiliado à Dolby nem à ASUS e não contém código delas."
 
 msgid "Front left"
 msgstr "Frontal esquerdo"
@@ -236,3 +230,6 @@ msgstr "Traseiro esquerdo"
 
 msgid "Side left"
 msgstr "Lateral esquerdo"
+
+msgid "neutral tuning"
+msgstr "ajuste neutro"

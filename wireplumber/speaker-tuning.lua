@@ -83,15 +83,16 @@ local function classify (sink, device, route)
     return "external", "hdmi", true
   end
 
-  if p ["node.name"] == internal_sink and contains (route, { "speaker" }) then
+  local bus = d ["device.bus"] or p ["device.bus"]
+  if p ["device.api"] == "alsa" and bus ~= "usb" and
+      contains (route, { "speaker" }) then
     return "internal", "internal", false
   end
   if contains (route, { "headphone", "headset" }) then
     return "headphones", "wired", true
   end
 
-  if d ["device.bus"] == "usb" or p ["device.bus"] == "usb" or
-      contains (p ["node.name"], { ".usb-" }) then
+  if bus == "usb" or contains (p ["node.name"], { ".usb-" }) then
     if channels > 2 then
       return "off", "usb", true
     end
@@ -112,7 +113,7 @@ local function default_sink (nodes)
   local value = metadata and metadata:find (0, "default.audio.sink")
   local name = value and Json.Raw (value):parse ().name
   if not name or name == FILTER_NODE then
-    name = sent.sink or internal_sink
+    name = sent.sink or internal_sink or ""
   end
   return nodes:lookup { Constraint { "node.name", "=", name } }
 end

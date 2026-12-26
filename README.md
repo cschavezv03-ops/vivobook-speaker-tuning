@@ -1,7 +1,8 @@
 # Vivobook Sound
 
-Panel de sonido para portátiles ASUS Vivobook en Fedora: perfiles, ecualizador y
-sonido envolvente, a partir del ajuste de altavoces que Dolby Atmos usa en Windows.
+Panel de sonido para portátiles con Fedora: perfiles, ecualizador y sonido envolvente.
+No necesita Windows; si el equipo lo tiene, aprovecha el ajuste de altavoces que usa
+allí Dolby Atmos.
 
 ![Ventana principal](docs/ventana.png)
 
@@ -11,7 +12,7 @@ subsistema `1043:3241`) con Fedora 45, PipeWire 1.6, WirePlumber 0.5 y GNOME.
 ## Qué ofrece
 
 - **Seis perfiles:** Dinámico, Película, Música, Juego, Voz y Personalizado. Parten
-  de los valores que trae el ajuste de Dolby de tu modelo y recuerdan tus cambios.
+  del ajuste de Dolby de tu modelo, si está, o de uno propio, y recuerdan tus cambios.
 - **Ecualizador:** inteligente (Detallado, Equilibrado, Cálido) y manual de 10 bandas.
 - **Efectos:** sonido envolvente, realce de diálogos y volumen uniforme.
 - **Películas y juegos 5.1/7.1:** cada canal se sitúa alrededor de ti.
@@ -30,7 +31,7 @@ animaciones de libadwaita y respeta «reducir movimiento» y las animaciones apa
 
 | Salida | Se trata como | Qué recibe |
 | --- | --- | --- |
-| Altavoces del portátil | Altavoces internos | Todo, con su corrección y protección |
+| Altavoces del portátil | Altavoces internos | Todo; con el ajuste del fabricante, también su corrección y protección |
 | Cable, Bluetooth, USB | Auriculares | Perfil, ecualizador, efectos y envolvente binaural |
 | Altavoz Bluetooth o USB que se identifica como tal, HDMI estéreo | Altavoces externos | Lo mismo, con envolvente para altavoces |
 | Llamadas por Bluetooth, HDMI o USB multicanal | Sin cambios | El sonido original |
@@ -41,22 +42,26 @@ salida**. La elección se recuerda para cada dispositivo.
 
 ## Qué no es
 
-No es Dolby Atmos ni contiene código de Dolby. Los valores del ajuste son los de
-Dolby; los algoritmos son propios, así que el resultado se parece al de Windows, pero
+No es Dolby Atmos ni contiene código de Dolby. Con el ajuste del fabricante, los
+valores son los de Dolby; los algoritmos son propios, así que el resultado se parece al de Windows, pero
 no es idéntico. No se ha comparado con micrófono. Los objetos y la altura de una
 pista Atmos no se decodifican: se usa su base 5.1 o 7.1.
 
 ## Instalación
 
-Requiere `gcc`, `make`, `python3-gobject`, `libadwaita` 1.7 o posterior, `pactl` y una
-partición de Windows con el controlador de audio de ASUS. No necesita `sudo`.
-
 ```bash
+sudo dnf install gcc make pulseaudio-utils python3-gobject libadwaita
 ./install.sh
 ```
 
-La primera vez monta Windows en solo lectura, copia el ajuste y la desmonta; GNOME
-puede pedir la contraseña. Con BitLocker, desbloquéala antes y usa
+Hace falta libadwaita 1.7 o posterior (Fedora 42). El instalador no usa `sudo`.
+
+**Sin Windows** se instala con un ajuste neutro propio. Auriculares, Bluetooth, USB y
+HDMI reciben todo el procesado. Los altavoces internos también, salvo la corrección y
+el aumento de volumen de cada modelo: sin conocer sus límites podrían distorsionar.
+
+**Con una partición de Windows** la monta en solo lectura, copia el ajuste del modelo y
+la desmonta; GNOME puede pedir la contraseña. Con BitLocker, desbloquéala antes y usa
 `./install.sh --windows RUTA`. También acepta `--xml ARCHIVO`.
 
 Después, abre **Vivobook Sound** desde el menú de aplicaciones.
@@ -80,7 +85,7 @@ Para comparar con justicia, iguala el volumen: lo más fuerte suele parecer mejo
 | Parte | Función |
 | --- | --- |
 | `src/speaker_tuning.c` | Procesador LADSPA: 7.1 de entrada, estéreo de salida, 26 ms, cerca del 1 % de un núcleo |
-| `vivobook_sound/tuning.py` | Lee el XML de Dolby |
+| `vivobook_sound/tuning.py`, `neutral.py` | Lee el XML de Dolby; ajuste neutro propio |
 | `vivobook_sound/engine.py` | Ajustes, configuración del filtro y cambios en vivo |
 | `vivobook_sound/app.py`, `motion.py` | Interfaz GTK 4 / libadwaita y animaciones |
 | `vivobook_sound/i18n.py`, `locale/*.po` | Idiomas; para añadir uno, basta otro archivo `.po` |

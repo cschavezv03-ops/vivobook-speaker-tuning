@@ -89,7 +89,7 @@ def check(window, settings):
 
 def run(application):
     engine.write_filter = lambda settings: None
-    settings = engine.Settings(tuning.read(engine.TUNING_FILE),
+    settings = engine.Settings(tuning.load(engine.TUNING_FILE),
                                pathlib.Path(tempfile.mkdtemp()) / "state.json")
     window = app.Window(application, settings, FakeLive())
     window.present()

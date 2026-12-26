@@ -189,12 +189,6 @@ msgstr "Wird selbst erkannt"
 msgid "Undo"
 msgstr "Rückgängig"
 
-msgid "The speaker tuning is missing"
-msgstr "Die Lautsprecherabstimmung fehlt"
-
-msgid "Run install.sh to copy it from your Windows partition."
-msgstr "Führen Sie install.sh aus, um sie von Ihrer Windows-Partition zu kopieren."
-
 msgid "Intensity: {name}"
 msgstr "Intensität: {name}"
 
@@ -213,8 +207,8 @@ msgstr "Umgang mit „{device}“"
 msgid "Recognized as: {kind}"
 msgstr "Erkannt als: {kind}"
 
-msgid "Uses the speaker tuning the manufacturer includes for your laptop. Not affiliated with Dolby or ASUS, and contains none of their code."
-msgstr "Verwendet die Lautsprecherabstimmung, die der Hersteller für Ihren Laptop mitliefert. Steht in keiner Verbindung zu Dolby oder ASUS und enthält keinen Code von ihnen."
+msgid "Improves the sound of your laptop and of what you connect to it. Uses the manufacturer’s speaker tuning when available. Not affiliated with Dolby or ASUS, and contains none of their code."
+msgstr "Verbessert den Klang Ihres Laptops und angeschlossener Geräte. Verwendet, falls vorhanden, die Lautsprecherabstimmung des Herstellers. Steht in keiner Verbindung zu Dolby oder ASUS und enthält keinen Code von ihnen."
 
 msgid "Front left"
 msgstr "Vorne links"
@@ -236,3 +230,6 @@ msgstr "Hinten links"
 
 msgid "Side left"
 msgstr "Seite links"
+
+msgid "neutral tuning"
+msgstr "neutrale Abstimmung"

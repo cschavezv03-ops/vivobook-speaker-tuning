@@ -587,6 +587,8 @@ class Window(Adw.ApplicationWindow):
             text = _("In a call: unchanged")
         else:
             text = _("Multichannel sound: sent unchanged")
+        if active and kind == "internal" and self.settings.tuned["neutral"]:
+            suffix = f" · {_('neutral tuning')}"
         self.output_icon.set_from_icon_name(icon)
         self.output_name.set_label(name)
         self.output_state.set_label(text + suffix)
@@ -696,29 +698,19 @@ class App(Adw.Application):
         if window is None:
             load_css()
             load_icons()
-            try:
-                tuned = tuning.read(engine.TUNING_FILE)
-                window = Window(self, engine.Settings(tuned), engine.Live())
-            except tuning.TuningError:
-                window = self.missing_tuning()
+            tuned = tuning.load(engine.TUNING_FILE)
+            window = Window(self, engine.Settings(tuned), engine.Live())
         window.present()
-
-    def missing_tuning(self):
-        view = Adw.ToolbarView(content=Adw.StatusPage(
-            icon_name="audio-speakers-symbolic", title=_("The speaker tuning is missing"),
-            description=_("Run install.sh to copy it from your Windows partition.")))
-        view.add_top_bar(Adw.HeaderBar())
-        return Adw.ApplicationWindow(application=self, title="Vivobook Sound",
-                                     default_width=480, default_height=400, content=view)
 
     def about(self, *_args):
         Adw.AboutDialog(
             application_name="Vivobook Sound", application_icon=APP_ID, version=VERSION,
             website="https://github.com/cschavezv03-ops/vivobook-speaker-tuning",
             license_type=Gtk.License.MIT_X11,
-            comments=_("Uses the speaker tuning the manufacturer includes for your "
-                       "laptop. Not affiliated with Dolby or ASUS, and contains none "
-                       "of their code."),
+            comments=_("Improves the sound of your laptop and of what you connect to it. "
+                       "Uses the manufacturer’s speaker tuning when available. Not "
+                       "affiliated with Dolby or ASUS, and contains none of their "
+                       "code."),
         ).present(self.props.active_window)
 
 

@@ -56,7 +56,7 @@ def links(node):
 
 def main():
     live, failures = engine.Live(), 0
-    settings = engine.Settings(tuning.read(engine.TUNING_FILE))
+    settings = engine.Settings(tuning.load(engine.TUNING_FILE))
     before, pinned = run("pactl", "get-default-sink"), preferred()
     modules = []
     silence = subprocess.Popen(["pacat", "--raw", "--client-name=check", "/dev/zero"])

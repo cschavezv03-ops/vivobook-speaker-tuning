@@ -17,20 +17,31 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+missing=()
+for tool in gcc make pactl; do
+    command -v "$tool" >/dev/null || missing+=("$tool")
+done
 python3 -c 'import gi; gi.require_version("Adw", "1")
-from gi.repository import Adw; Adw.ToggleGroup' 2>/dev/null || {
-    echo "Missing GTK 4 for Python: sudo dnf install python3-gobject libadwaita" >&2
+from gi.repository import Adw; Adw.ToggleGroup' 2>/dev/null || missing+=("GTK 4 for Python")
+if [ ${#missing[@]} -gt 0 ]; then
+    printf 'Missing: %s\n' "${missing[@]}" >&2
+    echo "sudo dnf install gcc make pulseaudio-utils python3-gobject libadwaita" >&2
     exit 1
-}
+fi
 make --no-print-directory
 
+# The manufacturer's speaker tuning is optional. Asked for explicitly, it must work.
 if [ -n "$xml" ]; then
     install -Dm600 "$xml" "$tuning"
-elif [ -n "$windows" ] || [ ! -f "$tuning" ]; then
-    bash tools/find-tuning.sh "$tuning" ${windows:+"$windows"}
+elif [ -n "$windows" ]; then
+    bash tools/find-tuning.sh "$tuning" "$windows"
+elif [ ! -f "$tuning" ]; then
+    bash tools/find-tuning.sh "$tuning" || true
 fi
+[ -f "$tuning" ] || echo "Using the neutral tuning for the internal speakers."
 
-# The internal speakers are the ALSA sink whose card has a speaker port.
+# Where the filter starts; from then on it follows the output in use. Prefer the
+# internal speakers: the ALSA sink whose card has a speaker port.
 sink=$(LC_ALL=C pactl -f json list sinks | python3 -c '
 import json, sys
 for s in json.load(sys.stdin):
@@ -39,8 +50,8 @@ for s in json.load(sys.stdin):
         print(s["name"])
         break
 ')
-[ -n "$sink" ] || { echo "No internal speaker output found." >&2; exit 1; }
-echo "Speakers: $sink"
+[ -n "$sink" ] || sink=$(pactl get-default-sink)
+echo "Output: $sink"
 
 mkdir -p "$conf/pipewire/filter-chain.conf.d" "$conf/wireplumber/wireplumber.conf.d" \
          "$conf/systemd/user/filter-chain.service.d"

@@ -4,7 +4,10 @@ Gains are integers in 1/16 dB; compressor slopes are Q15; the amounts of the
 intelligent equalizer and the dialogue enhancer run from 0 to 16 and the
 leveler's from 0 to 10.
 """
+import sys
 import xml.etree.ElementTree as ET
+
+from . import neutral
 
 BANDS = 20
 GROUPS = 3
@@ -95,7 +98,7 @@ def _profile(node, constants):
 
 
 def read(path):
-    """Return {"freq", "ieq": {curve: bands}, "profiles": {name: ...}}."""
+    """Return {"neutral", "freq", "ieq": {curve: bands}, "profiles": {name: ...}}."""
     try:
         root = ET.parse(path).getroot()
         constants = {e.tag: e for e in _find(root, "constant")}
@@ -112,4 +115,14 @@ def read(path):
         raise TuningError(f"{path}: {err!r}") from err
     if len(freq) != BANDS or any(len(v) != BANDS for v in ieq.values()):
         raise TuningError(f"{path}: expected {BANDS} bands")
-    return {"freq": freq, "ieq": ieq, "profiles": profiles}
+    return {"neutral": False, "freq": freq, "ieq": ieq, "profiles": profiles}
+
+
+def load(path):
+    """The manufacturer's tuning if it was installed; otherwise a neutral one."""
+    if path.exists():
+        try:
+            return read(path)
+        except TuningError as err:
+            print(f"speaker-tuning: {err}; using the neutral tuning", file=sys.stderr)
+    return neutral.tuning()
