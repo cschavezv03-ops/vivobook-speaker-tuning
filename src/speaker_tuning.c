@@ -1,16 +1,15 @@
 /*
- * speaker_tuning - stereo laptop speaker processor (LADSPA).
+ * speaker_tuning - laptop sound processor (LADSPA), 7.1 in, stereo out.
  *
- * Runs, from a DAX3-style 20-band tuning, the stages that Windows applies to
- * the internal speakers:
+ *   virtual surround -> dialogue -> leveler, adaptive EQ, user EQ, loudness
+ *     -> speaker EQ, 3-group compressor, 20-band regulator (speakers only)
+ *     -> look-ahead peak limiter
  *
- *   pre-gain -> adaptive EQ -> speaker EQ -> 3-group compressor
- *            -> 20-band regulator -> look-ahead peak limiter
- *
- * Everything up to the regulator is computed as one gain curve per STFT frame
- * and applied once, so the stages add no phase distortion between bands.
- * This is an independent implementation; it contains no Dolby code.
+ * Everything before the limiter is computed per STFT frame and applied once,
+ * so the stages add no phase distortion between bands. This is an independent
+ * implementation driven by a DAX3-style tuning; it contains no Dolby code.
  */
+#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,16 +31,34 @@
 #define IEQ_FLOOR_DB 40.0f /* bands this far below the loudest get no boost */
 #define TIMBRE 0.75f      /* regulator-timbre-preservation 12/16 */
 
+#define PAIRS 4           /* front, centre+LFE, rear, side */
+#define HEAD_RADIUS 0.0875f
+#define SOUND_SPEED 343.0f
+#define FRONT_ANGLE 30.0f /* ITU-R BS.775 layout */
+#define SIDE_ANGLE 110.0f
+#define REAR_ANGLE 145.0f
+#define DOWNMIX 0.7071f
+#define SIDE_GAIN_MAX 2.5f /* 8 dB: bounds the ill-conditioned low end */
+#define DIALOG_RANGE_DB 9.0f
+#define LEVEL_GATE -60.0f
+#define LOUD_ATTEN_MAX 30.0f
+
 enum {
-    P_IN_L, P_IN_R, P_OUT_L, P_OUT_R, P_LATENCY,
-    P_ENABLED, P_PREGAIN, P_CEILING, P_IEQ_AMOUNT, P_MBC_ON, P_REG_ON,
+    P_IN, /* FL FR FC LFE RL RR SL SR, PipeWire's 7.1 order */
+    P_OUT_L = P_IN + 2 * PAIRS, P_OUT_R, P_LATENCY,
+    P_ENABLED, P_HEADPHONES, P_HP_PROCESS,
+    P_PREGAIN, P_CEILING, P_IEQ_AMOUNT, P_MBC_ON, P_REG_ON,
+    P_SURROUND, P_SURROUND_BOOST, P_SPEAKER_ANGLE,
+    P_DIALOG, P_LEVELER, P_LEVEL_TARGET, P_ATTENUATION,
     P_MB_TOP,
     P_MB_THR = P_MB_TOP + GROUPS,
     P_MB_SLOPE = P_MB_THR + GROUPS,
     P_FREQ = P_MB_SLOPE + GROUPS,
     P_EQ = P_FREQ + BANDS,
     P_IEQ = P_EQ + BANDS,
-    P_THR = P_IEQ + BANDS,
+    P_USER = P_IEQ + BANDS,
+    P_LOUD = P_USER + BANDS,
+    P_THR = P_LOUD + BANDS,
     P_ISO = P_THR + BANDS,
     P_COUNT = P_ISO + BANDS
 };
@@ -53,14 +70,24 @@ typedef struct {
     float window[N], cos_t[HALF], sin_t[HALF];
     unsigned rev[N];
 
-    /* The two channels travel as the real and imaginary part of one signal. */
-    float in_l[N], in_r[N], ola_l[N], ola_r[N];
+    /* A pair of channels travels as the real and imaginary part of a signal. */
+    float in[2 * PAIRS][N], ola_l[N], ola_r[N];
+    unsigned idle[PAIRS];       /* samples since the pair last had signal */
+    int sides;                  /* side pair in use: rear moves further back */
     unsigned pos, hop_count;
 
     float freq[BANDS];
     int bin_band[HALF + 1];     /* band that owns the energy of a bin */
     int bin_lo[HALF + 1];       /* interpolation segment and position */
     float bin_frac[HALF + 1];
+
+    /* Virtualizer: gains for the mid and side of each pair, per bin. */
+    float complex mid[PAIRS][HALF + 1], side[PAIRS][HALF + 1];
+    float virt_key[5];
+    float speech[BANDS], k_weight[BANDS];
+    float dialog_gain[BANDS], level_gain;
+    double loudness;
+    int loudness_primed;
 
     double ieq_power[BANDS];
     int ieq_primed;
@@ -149,6 +176,127 @@ static void update_bands(Tuning *t)
         t->bin_frac[k] =
             span > 0 ? clampf((f - t->freq[lo]) / span, 0, 1) : 0.0f;
     }
+    for (int b = 0; b < BANDS; b++) {
+        float f = fmaxf(t->freq[b], 1);
+        /* Where speech intelligibility lives (ANSI S3.5): 1-4 kHz. */
+        t->speech[b] = clampf(fminf(log2f(f / 250) / 2, log2f(8000 / f)), 0, 1);
+        /* ITU-R BS.1770 K-weighting: +4 dB shelf and 38 Hz high-pass. */
+        float hp = f * f / (f * f + 38 * 38), x = f * f / (1500.0f * 1500.0f);
+        t->k_weight[b] = hp * hp * (1 + 2.512f * x * x) / (1 + x * x);
+    }
+}
+
+/*
+ * Response of a rigid spherical head for one ear (Brown & Duda, IEEE TSAP
+ * 1998): one pole/one zero shadow plus Woodworth's delay. `incidence` is the
+ * angle between the source and the axis of that ear, in degrees.
+ */
+static float complex head(float f, float incidence)
+{
+    float w = 2 * (float)M_PI * f, w0 = SOUND_SPEED / HEAD_RADIUS;
+    float alpha = 1.05f + 0.95f * cosf(incidence * 1.2f * (float)M_PI / 180);
+    float rad = incidence * (float)M_PI / 180;
+    float delay = (incidence < 90 ? -cosf(rad) : rad - (float)M_PI / 2) / w0;
+    float complex shadow = (1 + I * alpha * w / (2 * w0)) / (1 + I * w / (2 * w0));
+    return shadow * cexpf(-I * w * delay);
+}
+
+/* Ear response to the mid (sum) and side (difference) of a pair at +-angle. */
+static void pair_response(float f, float angle, float complex *sum,
+                          float complex *diff)
+{
+    float near = fabsf(90 - angle);
+    float far = angle <= 90 ? 90 + angle : 270 - angle;
+    float complex hi = head(f, near), hc = head(f, far);
+    *sum = hi + hc;
+    *diff = hi - hc;
+}
+
+static float complex bounded(float complex g)
+{
+    float m = cabsf(g);
+    return m > SIDE_GAIN_MAX ? g * (SIDE_GAIN_MAX / m) : g;
+}
+
+/*
+ * Place each pair of channels around the listener. Everything is left/right
+ * symmetric, so mid and side can be filtered independently (Cooper & Bauck's
+ * shuffler). On headphones the ears are reached directly; on speakers the
+ * path from speakers at +-spk degrees is divided out, which cancels crosstalk.
+ * Gains are relative to the front mid, which therefore stays untouched:
+ * voices keep their timbre and mono sources are not altered.
+ */
+static void update_virtualizer(Tuning *t, int headphones, float amount,
+                               float boost_db, float spk)
+{
+    float key[5] = {headphones, amount, boost_db, spk, t->sides};
+    if (t->mid[0][1] != 0 && !memcmp(key, t->virt_key, sizeof key))
+        return;
+    memcpy(t->virt_key, key, sizeof key);
+
+    float surround = DOWNMIX * from_db(amount > 0 ? boost_db : 0);
+    const float angle[PAIRS] = {FRONT_ANGLE, 0,
+                                t->sides ? REAR_ANGLE : SIDE_ANGLE, SIDE_ANGLE};
+    for (int k = 0; k <= HALF; k++) {
+        float f = fmaxf(k * t->rate / N, 1), mix = amount;
+        float complex ref, unused, s_spk, d_spk = 1;
+        pair_response(f, FRONT_ANGLE, &ref, &unused);
+        if (!headphones) {
+            /* No cancellation where the speakers have no output to spare, and
+             * less where small head movements would break it. */
+            mix *= clampf(log2f(f / 150) / 1.4f, 0, 1)
+                 * clampf(1 - 0.7f * log2f(f / 7000), 0.3f, 1);
+            pair_response(f, spk, &s_spk, &d_spk);
+            d_spk /= s_spk;
+        }
+        for (int p = 0; p < PAIRS; p++) {
+            float base = p == 0 ? 1 : DOWNMIX;
+            float level = p == 0 ? 1 : surround;
+            float complex m = base, s = base;
+            if (p != 1 && k > 0 && k < HALF) {
+                float complex sum, diff;
+                pair_response(f, angle[p], &sum, &diff);
+                m += mix * (level * bounded(sum / ref) - base);
+                s += mix * (level * bounded(diff / ref / d_spk) - base);
+            }
+            t->mid[p][k] = m;
+            t->side[p][k] = s;
+        }
+    }
+}
+
+/* Raise speech while it dominates the centre of the image. */
+static void update_dialog(Tuning *t, const float *centre, const float *sides,
+                          float amount)
+{
+    float c = frame_coef(t, 0.1f);
+    for (int b = 0; b < BANDS; b++) {
+        float share = centre[b] / (centre[b] + sides[b] + 1e-9f);
+        float goal = amount * DIALOG_RANGE_DB * t->speech[b]
+                   * clampf((share - 0.5f) / 0.4f, 0, 1);
+        t->dialog_gain[b] += c * (goal - t->dialog_gain[b]);
+    }
+}
+
+/* Bring the short-term loudness (ITU-R BS.1770, 3 s) closer to a target. */
+static void update_leveler(Tuning *t, const float *pl, const float *pr,
+                           float amount, float target)
+{
+    double sum = 0;
+    for (int b = 0; b < BANDS; b++)
+        sum += t->k_weight[b] * 0.5 * (pl[b] + pr[b]);
+    if (power_db(sum) > LEVEL_GATE) {
+        /* Follow rises faster than falls, so pauses do not pump. */
+        double c = frame_coef(t, sum > t->loudness ? 1.0f : 3.0f);
+        t->loudness = t->loudness_primed ? t->loudness + c * (sum - t->loudness)
+                                         : sum;
+        t->loudness_primed = 1;
+    }
+    float goal = 0;
+    if (t->loudness_primed && amount > 0)
+        goal = clampf(amount * (target - (power_db(t->loudness) - 0.691f)), -12, 9);
+    t->level_gain += frame_coef(t, goal < t->level_gain ? 0.3f : 2.0f)
+                   * (goal - t->level_gain);
 }
 
 /*
@@ -197,13 +345,19 @@ static void update_ieq(Tuning *t, const float *power, float amount)
 
 /* Combine the stages into one gain (dB) per band; the regulator's own gain
  * stays in reg_gain because it is spread over the bins differently. */
-static void compute_gains(Tuning *t, const float *power, float *gain)
+static void compute_gains(Tuning *t, const float *power, float *gain,
+                          int headphones)
 {
-    float pre = *t->port[P_PREGAIN], level[BANDS];
+    /* The tuning describes the internal speakers; headphones skip it. */
+    float pre = headphones ? 0 : *t->port[P_PREGAIN], level[BANDS];
+    float atten = clampf(*t->port[P_ATTENUATION], 0, LOUD_ATTEN_MAX);
 
     update_ieq(t, power, *t->port[P_IEQ_AMOUNT]);
     for (int b = 0; b < BANDS; b++) {
-        gain[b] = pre + t->ieq_gain[b] + *t->port[P_EQ + b];
+        gain[b] = pre + t->level_gain + t->ieq_gain[b] + *t->port[P_USER + b]
+                + atten * *t->port[P_LOUD + b];
+        if (!headphones)
+            gain[b] += *t->port[P_EQ + b];
         level[b] = power_db(power[b]) + gain[b];
     }
 
@@ -214,7 +368,7 @@ static void compute_gains(Tuning *t, const float *power, float *gain)
         for (; b < top && b < BANDS; b++)
             sum += pow(10.0, level[b] / 10.0);
         float goal = 0;
-        if (*t->port[P_MBC_ON] > 0.5f)
+        if (!headphones && *t->port[P_MBC_ON] > 0.5f)
             goal = -reduction(power_db(sum), *t->port[P_MB_THR + g],
                               *t->port[P_MB_SLOPE + g], MBC_KNEE_DB);
         t->mbc_gain[g] += frame_coef(t, goal < t->mbc_gain[g] ? 0.05f : 0.1f)
@@ -227,7 +381,7 @@ static void compute_gains(Tuning *t, const float *power, float *gain)
 
     /* Isolated bands are limited alone; the rest partly move together. */
     float red[BANDS], linked = 0;
-    int on = *t->port[P_REG_ON] > 0.5f;
+    int on = !headphones && *t->port[P_REG_ON] > 0.5f;
     for (int i = 0; i < BANDS; i++) {
         red[i] = on ? reduction(level[i], *t->port[P_THR + i], 0, REG_KNEE_DB)
                     : 0;
@@ -248,33 +402,71 @@ static float at_bin(const Tuning *t, const float *gain, int k)
     return gain[lo] + t->bin_frac[k] * (gain[lo + 1] - gain[lo]);
 }
 
-static void process_frame(Tuning *t, int enabled)
+static void process_frame(Tuning *t, int enabled, int headphones)
 {
-    float re[N], im[N], pl[BANDS] = {0}, pr[BANDS] = {0};
-    float power[BANDS], gain[BANDS];
-    const float norm = 8.0f / ((float)N * N); /* full-scale sine = 0 dB */
-
-    for (unsigned i = 0; i < N; i++) {
-        unsigned j = (t->pos + i) % N;
-        re[i] = t->in_l[j] * t->window[i];
-        im[i] = t->in_r[j] * t->window[i];
-    }
-    fft(t, re, im);
+    static const float norm = 8.0f / ((float)N * N); /* full-scale sine = 0 dB */
+    float re[N], im[N];
+    float complex left[HALF + 1], right[HALF + 1], mid[HALF + 1];
+    float centre[BANDS] = {0}, sides[BANDS] = {0};
+    float pl[BANDS] = {0}, pr[BANDS] = {0}, power[BANDS], gain[BANDS];
 
     update_bands(t);
-    for (int k = 1; k < HALF; k++) {
-        float a = re[k], b = im[k], c = re[N - k], d = im[N - k];
-        int band = t->bin_band[k];
-        pl[band] += 0.25f * ((a + c) * (a + c) + (b - d) * (b - d));
-        pr[band] += 0.25f * ((b + d) * (b + d) + (a - c) * (a - c));
+    if (t->idle[3] < N)
+        t->sides = 1;
+    else if (t->idle[2] >= N)
+        t->sides = 0;
+    update_virtualizer(t, headphones, enabled ? *t->port[P_SURROUND] : 0,
+                       *t->port[P_SURROUND_BOOST], *t->port[P_SPEAKER_ANGLE]);
+
+    memset(mid, 0, sizeof mid);
+    memset(left, 0, sizeof left); /* holds the side signal until the end */
+    for (int p = 0; p < PAIRS; p++) {
+        if (t->idle[p] >= N)
+            continue;
+        for (unsigned i = 0; i < N; i++) {
+            unsigned j = (t->pos + i) % N;
+            re[i] = t->in[2 * p][j] * t->window[i];
+            im[i] = t->in[2 * p + 1][j] * t->window[i];
+        }
+        fft(t, re, im);
+        for (int k = 0; k <= HALF; k++) {
+            int n = (N - k) % N, b = t->bin_band[k];
+            float complex z = re[k] + I * im[k], y = re[n] - I * im[n];
+            float complex l = 0.5f * (z + y), r = -0.5f * I * (z - y);
+            /* The centre and LFE both belong to the middle of the image. */
+            float complex m = p == 1 ? l + DOWNMIX * r : 0.5f * (l + r);
+            float complex s = p == 1 ? 0 : 0.5f * (l - r);
+            m *= t->mid[p][k];
+            s *= t->side[p][k];
+            float pm = crealf(m) * crealf(m) + cimagf(m) * cimagf(m);
+            float ps = crealf(s) * crealf(s) + cimagf(s) * cimagf(s);
+            centre[b] += p < 2 ? pm : 0;
+            sides[b] += p < 2 ? ps : pm + ps;
+            mid[k] += m;
+            left[k] += s;
+        }
     }
-    for (int b = 0; b < BANDS; b++)
-        power[b] = norm * fmaxf(pl[b], pr[b]);
 
-    compute_gains(t, power, gain);
+    update_dialog(t, centre, sides, enabled ? *t->port[P_DIALOG] : 0);
+    for (int k = 0; k <= HALF; k++) {
+        float complex m = mid[k] * from_db(at_bin(t, t->dialog_gain, k));
+        float complex s = left[k];
+        int b = t->bin_band[k];
+        left[k] = m + s;
+        right[k] = m - s;
+        if (k > 0 && k < HALF) {
+            pl[b] += crealf(left[k] * conjf(left[k]));
+            pr[b] += crealf(right[k] * conjf(right[k]));
+        }
+    }
+    for (int b = 0; b < BANDS; b++) {
+        pl[b] *= norm;
+        pr[b] *= norm;
+        power[b] = fmaxf(pl[b], pr[b]);
+    }
+    update_leveler(t, pl, pr, *t->port[P_LEVELER], *t->port[P_LEVEL_TARGET]);
+    compute_gains(t, power, gain, headphones);
 
-    /* Real, symmetric gains act equally on both packed channels. The inverse
-     * FFT is the forward one with the real and imaginary parts swapped. */
     const float scale = 1.0f / (2.0f * N);
     for (int k = 0; k <= HALF; k++) {
         /* The regulator protects the speaker, so a bin always gets at least
@@ -284,11 +476,14 @@ static void process_frame(Tuning *t, int enabled)
             g *= from_db(at_bin(t, gain, k)
                          + fminf(at_bin(t, t->reg_gain, k),
                                  t->reg_gain[t->bin_band[k]]));
-        re[k] *= g; im[k] *= g;
-        if (k > 0 && k < HALF) {
-            re[N - k] *= g; im[N - k] *= g;
-        }
+        float complex l = g * left[k], r = g * right[k];
+        int n = (N - k) % N;
+        re[n] = crealf(l) + cimagf(r);
+        im[n] = crealf(r) - cimagf(l);
+        re[k] = crealf(l) - cimagf(r);
+        im[k] = cimagf(l) + crealf(r);
     }
+    /* Inverse FFT: the forward one with real and imaginary parts swapped. */
     fft(t, im, re);
     for (unsigned i = 0; i < N; i++) {
         unsigned j = (t->pos + i) % N;
@@ -361,17 +556,20 @@ static LADSPA_Handle instantiate(const LADSPA_Descriptor *d, unsigned long rate)
 static void activate(LADSPA_Handle h)
 {
     Tuning *t = h;
-    memset(t->in_l, 0, sizeof t->in_l);
-    memset(t->in_r, 0, sizeof t->in_r);
+    memset(t->in, 0, sizeof t->in);
     memset(t->ola_l, 0, sizeof t->ola_l);
     memset(t->ola_r, 0, sizeof t->ola_r);
+    memset(t->dialog_gain, 0, sizeof t->dialog_gain);
     memset(t->ieq_power, 0, sizeof t->ieq_power);
     memset(t->ieq_gain, 0, sizeof t->ieq_gain);
     memset(t->mbc_gain, 0, sizeof t->mbc_gain);
     memset(t->reg_gain, 0, sizeof t->reg_gain);
     memset(t->dly_l, 0, sizeof t->dly_l);
     memset(t->dly_r, 0, sizeof t->dly_r);
-    t->ieq_primed = 0;
+    t->ieq_primed = t->loudness_primed = t->sides = 0;
+    t->loudness = t->level_gain = 0;
+    for (int p = 0; p < PAIRS; p++)
+        t->idle[p] = N;
     t->pos = t->hop_count = 0;
     t->hold_head = t->hold_len = t->lim_pos = 0;
     t->lim_n = 0;
@@ -389,23 +587,30 @@ static void connect_port(LADSPA_Handle h, unsigned long port, LADSPA_Data *data)
 static void run(LADSPA_Handle h, unsigned long count)
 {
     Tuning *t = h;
-    int enabled = *t->port[P_ENABLED] > 0.5f;
+    int headphones = *t->port[P_HEADPHONES] > 0.5f;
+    int enabled = *t->port[P_ENABLED] > 0.5f
+               && (!headphones || *t->port[P_HP_PROCESS] > 0.5f);
     float ceiling = from_db(clampf(*t->port[P_CEILING], -12, 0));
 
     if (t->port[P_LATENCY])
         *t->port[P_LATENCY] = N + LOOKAHEAD;
     for (unsigned long i = 0; i < count; i++) {
         /* Read before writing: the host may process in place. */
-        float l = finite_or_zero(t->port[P_IN_L][i]);
-        float r = finite_or_zero(t->port[P_IN_R][i]);
         unsigned p = t->pos;
+        for (int c = 0; c < 2 * PAIRS; c++) {
+            float x = finite_or_zero(t->port[P_IN + c][i]);
+            t->in[c][p] = x;
+            if (x != 0)
+                t->idle[c / 2] = 0;
+        }
+        for (int c = 0; c < PAIRS; c++)
+            t->idle[c] += t->idle[c] < N;
         float ol = t->ola_l[p], or = t->ola_r[p];
         t->ola_l[p] = t->ola_r[p] = 0;
-        t->in_l[p] = l; t->in_r[p] = r;
         t->pos = (p + 1) % N;
         if (++t->hop_count == HOP) {
             t->hop_count = 0;
-            process_frame(t, enabled);
+            process_frame(t, enabled, headphones);
         }
         limit(t, enabled ? ceiling : 1.0f, &ol, &or);
         t->port[P_OUT_L][i] = ol;
@@ -440,13 +645,17 @@ static LADSPA_Descriptor descriptor = {
 __attribute__((constructor)) static void init_descriptor(void)
 {
     static const char *fixed[P_MB_TOP] = {
-        "In L", "In R", "Out L", "Out R", "latency",
-        "Enabled", "Pregain", "Ceiling", "IEQ Amount", "MBC", "Regulator",
+        "In FL", "In FR", "In FC", "In LFE", "In RL", "In RR", "In SL", "In SR",
+        "Out L", "Out R", "latency", "Enabled", "Headphones", "HP Process",
+        "Pregain", "Ceiling", "IEQ Amount", "MBC", "Regulator",
+        "Surround", "Surround Boost", "Speaker Angle",
+        "Dialog", "Leveler", "Level Target", "Attenuation",
     };
     static const struct { int first, count; const char *name; } arrays[] = {
         {P_MB_TOP, GROUPS, "MB Top"}, {P_MB_THR, GROUPS, "MB Thr"},
         {P_MB_SLOPE, GROUPS, "MB Slope"}, {P_FREQ, BANDS, "Freq"},
         {P_EQ, BANDS, "EQ"}, {P_IEQ, BANDS, "IEQ"},
+        {P_USER, BANDS, "User"}, {P_LOUD, BANDS, "Loud"},
         {P_THR, BANDS, "Thr"}, {P_ISO, BANDS, "Iso"},
     };
 
@@ -456,7 +665,8 @@ __attribute__((constructor)) static void init_descriptor(void)
         if (i < P_MB_TOP)
             snprintf(port_name_buf[i], sizeof port_name_buf[i], "%s", fixed[i]);
     }
-    port_desc[P_IN_L] = port_desc[P_IN_R] = LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO;
+    for (int i = 0; i < 2 * PAIRS; i++)
+        port_desc[P_IN + i] = LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO;
     port_desc[P_OUT_L] = port_desc[P_OUT_R] = LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO;
     port_desc[P_LATENCY] = LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL;
     for (unsigned a = 0; a < sizeof arrays / sizeof *arrays; a++)
