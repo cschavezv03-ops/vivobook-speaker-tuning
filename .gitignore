@@ -1,0 +1,5 @@
+/build/
+__pycache__/
+# Dolby's tuning files are proprietary: they are read locally, never committed.
+*.xml
+/config/generated/
