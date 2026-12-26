@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# speaker-tuning on|off|status - compare the tuned and the raw speaker sound.
+set -euo pipefail
+
+id=$(pw-dump | python3 -c '
+import json, sys
+for o in json.load(sys.stdin):
+    p = (o.get("info") or {}).get("props") or {}
+    if p.get("node.name") == "speaker_tuning":
+        print(o["id"])
+        break
+')
+[ -n "$id" ] || { echo "The filter is not running: systemctl --user status filter-chain" >&2; exit 1; }
+
+state() {
+    pw-dump "$id" | python3 -c '
+import json, sys
+for o in json.load(sys.stdin):
+    for p in ((o.get("info") or {}).get("params") or {}).get("Props", []):
+        v = p.get("params") or []
+        if "tuning:Enabled" in v:
+            print("on" if v[v.index("tuning:Enabled") + 1] > 0.5 else "off")
+'
+}
+
+case ${1:-status} in
+    on)  pw-cli set-param "$id" Props '{ params = [ "tuning:Enabled" 1.0 ] }' >/dev/null ;;
+    off) pw-cli set-param "$id" Props '{ params = [ "tuning:Enabled" 0.0 ] }' >/dev/null ;;
+    status) ;;
+    *) echo "usage: speaker-tuning on|off|status" >&2; exit 2 ;;
+esac
+echo "Speaker tuning: $(state)"
