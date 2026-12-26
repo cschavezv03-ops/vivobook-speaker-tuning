@@ -1,7 +1,7 @@
 # Vivobook Sound
 
 Panel de sonido para portátiles con Fedora: perfiles, ecualizador y sonido envolvente.
-No necesita Windows; si el equipo lo tiene, aprovecha el ajuste de altavoces que usa
+No necesita Windows. Cuando está disponible, aprovecha el ajuste de altavoces que usa
 allí Dolby Atmos.
 
 ![Ventana principal](docs/ventana.png)
@@ -50,17 +50,21 @@ pista Atmos no se decodifican: se usa su base 5.1 o 7.1.
 ## Instalación
 
 ```bash
-sudo dnf install gcc make pulseaudio-utils python3-gobject libadwaita
+sudo dnf install gcc make pulseaudio-utils python3-gobject libadwaita 7zip
 ./install.sh
 ```
 
 Hace falta libadwaita 1.7 o posterior (Fedora 42). El instalador no usa `sudo`.
 
-**Sin Windows** se instala con un ajuste neutro propio. Auriculares, Bluetooth, USB y
+**En el Vivobook S 16 M3607HA** descarga de asus.com el paquete de audio de ese modelo
+(8 MB, requiere `7zip`), comprueba su huella y copia solo el ajuste de los altavoces.
+No ejecuta nada del paquete ni necesita Windows.
+
+**En otros modelos sin Windows** se instala con un ajuste neutro propio. Auriculares, Bluetooth, USB y
 HDMI reciben todo el procesado. Los altavoces internos también, salvo la corrección y
 el aumento de volumen de cada modelo: sin conocer sus límites podrían distorsionar.
 
-**Con una partición de Windows** la monta en solo lectura, copia el ajuste del modelo y
+**En otros modelos con una partición de Windows** la monta en solo lectura, copia el ajuste del modelo y
 la desmonta; GNOME puede pedir la contraseña. Con BitLocker, desbloquéala antes y usa
 `./install.sh --windows RUTA`. También acepta `--xml ARCHIVO`.
 
@@ -90,7 +94,7 @@ Para comparar con justicia, iguala el volumen: lo más fuerte suele parecer mejo
 | `vivobook_sound/app.py`, `motion.py` | Interfaz GTK 4 / libadwaita y animaciones |
 | `vivobook_sound/i18n.py`, `locale/*.po` | Idiomas; para añadir uno, basta otro archivo `.po` |
 | `wireplumber/speaker-tuning.lua` | Reconoce la salida en uso y mueve el filtro hasta ella |
-| `tools/find-tuning.sh` | Localiza el ajuste en Windows |
+| `tools/fetch-tuning.sh`, `find-tuning.sh` | Obtiene el ajuste de asus.com o de Windows |
 
 El filtro corre en `filter-chain.service`, aparte del servidor de audio: si falla, el
 sonido sigue sin él. La base acústica y las fuentes están en
@@ -112,3 +116,4 @@ Las pruebas necesitan `python3-numpy`.
 ## Licencia
 
 MIT. Los XML de Dolby son propietarios: no se incluyen y `.gitignore` los excluye.
+Cada equipo obtiene el suyo de ASUS o de su propio Windows.

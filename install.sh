@@ -36,7 +36,7 @@ if [ -n "$xml" ]; then
 elif [ -n "$windows" ]; then
     bash tools/find-tuning.sh "$tuning" "$windows"
 elif [ ! -f "$tuning" ]; then
-    bash tools/find-tuning.sh "$tuning" || true
+    bash tools/fetch-tuning.sh "$tuning" || bash tools/find-tuning.sh "$tuning" || true
 fi
 [ -f "$tuning" ] || echo "Using the neutral tuning for the internal speakers."
 
