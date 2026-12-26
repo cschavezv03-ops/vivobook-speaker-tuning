@@ -24,8 +24,12 @@ GEQ_FREQ = [47, 141, 234, 469, 1031, 2250, 3750, 5813, 9000, 13875]
 GEQ_RANGE = 12.0
 CHANNELS = ["FL", "FR", "FC", "LFE", "RL", "RR", "SL", "SR"]
 
-GENERAL = {"enabled": True, "profile": "music", "headphones": True,
-           "loudness": False, "sink": ""}
+KINDS = ("headphones", "external", "off")  # what the user can choose per output
+OUTPUTS_SETTING = "speaker-tuning.outputs"
+
+# "outputs" holds the kinds chosen by the user; the rest are detected.
+GENERAL = {"enabled": True, "profile": "music", "loudness": False, "sink": "",
+           "outputs": {}}
 
 
 class EngineError(Exception):
@@ -50,6 +54,9 @@ def _valid(value, default):
         return (isinstance(value, list) and len(value) == len(default)
                 and all(isinstance(v, (int, float)) and abs(v) <= GEQ_RANGE
                         for v in value))
+    if isinstance(default, dict):
+        return (isinstance(value, dict)
+                and all(isinstance(k, str) and v in KINDS for k, v in value.items()))
     return isinstance(value, str)
 
 
@@ -57,7 +64,7 @@ class Settings:
     def __init__(self, tuned, path=STATE_FILE):
         self.tuned = tuned
         self.path = path
-        self.general = dict(GENERAL)
+        self.general = copy.deepcopy(GENERAL)
         self.changes = {name: {} for name in tuned["profiles"]}
         try:
             stored = json.loads(path.read_text(encoding="utf-8"))
@@ -112,7 +119,6 @@ class Settings:
         flat = [0.0] * tuning.BANDS
         out = {
             "Enabled": self.general["enabled"],
-            "HP Process": self.general["headphones"],
             "Pregain": t["pregain"], "Ceiling": -0.3,
             "IEQ Amount": t["ieq_amount"] if now["ieq"] != "off" else 0,
             "MBC": t["mbc"], "Regulator": t["regulator"],
@@ -203,7 +209,10 @@ class Live:
         return done.stdout
 
     def find(self):
-        """(id, values) of the filter node; raises if it is not running."""
+        """(id, values, output) of the running filter; raises if there is none.
+
+        `output` is what the WirePlumber script says is in use, or None.
+        """
         try:
             objects = json.loads(self._output("pw-dump") or "[]")
         except ValueError as err:
@@ -212,16 +221,28 @@ class Live:
             info = obj.get("info") or {}
             if (info.get("props") or {}).get("node.name") != FILTER_NODE:
                 continue
-            values = {}
+            node, values = obj["id"], {}
             for props in (info.get("params") or {}).get("Props") or []:
                 flat = props.get("params") or []
                 values.update(zip(flat[::2], flat[1::2]))
-            return obj["id"], {k.removeprefix("tuning:"): v
-                               for k, v in values.items()}
+            values = {k.removeprefix("tuning:"): v for k, v in values.items()}
+            return node, values, self._reported_output(objects, node)
         raise EngineError("filter not running")
 
-    def default_sink(self):
-        return self._output("pactl", "get-default-sink").strip()
+    @staticmethod
+    def _reported_output(objects, node):
+        for obj in objects:
+            for item in obj.get("metadata") or []:
+                if (item.get("subject"), item.get("key")) == (
+                        node, "speaker-tuning.output"):
+                    value = item.get("value")
+                    return value if isinstance(value, dict) else json.loads(value)
+        return None
+
+    def send_outputs(self, outputs):
+        """Hand the user's choice of kind per output to WirePlumber."""
+        self._output("wpctl", "settings", "--save", OUTPUTS_SETTING,
+                     json.dumps(outputs))
 
     def forget(self):
         """The filter may have restarted: look it up and send all again."""

@@ -137,6 +137,13 @@ class Settings(Base):
             self.assertIs(s.general["enabled"], True)
             self.assertFalse(s.modified())
 
+    def test_output_choices_are_checked(self):
+        for stored, kept in (({"a": "off"}, {"a": "off"}), ({"a": "loud"}, {}),
+                             (["a"], {})):
+            self.state.write_text(json.dumps({"outputs": stored}))
+            self.assertEqual(self.settings().general["outputs"], kept)
+        self.assertEqual(engine.GENERAL["outputs"], {})
+
     def test_equalizer_reaches_the_engine_bands(self):
         s = self.settings()
         s.set("geq", [0, 0, 0, 0, 6.0, 0, 0, 0, 0, 0])
@@ -162,7 +169,7 @@ class Live(unittest.TestCase):
             return SimpleNamespace(stdout=dump if cmd[0] == "pw-dump" else "")
 
         live = engine.Live(run)
-        self.assertEqual(live.find(), (7, {"Enabled": 1.0}))
+        self.assertEqual(live.find(), (7, {"Enabled": 1.0}, None))
         calls.clear()
         live.push({"A": 1.0, "B 1": 2.0})
         live.push({"A": 1.0, "B 1": 3.0})
@@ -170,6 +177,16 @@ class Live(unittest.TestCase):
         sent = [c for c in calls if c[0] == "pw-cli"]
         self.assertEqual(len(sent), 2)
         self.assertEqual(sent[1][-1], '{ params = [ "tuning:B 1" 3.0 ] }')
+
+    def test_output_reported_by_wireplumber(self):
+        dump = json.dumps([
+            {"id": 3, "metadata": [
+                {"subject": 7, "key": "filter.smart.disabled", "value": False},
+                {"subject": 7, "key": "speaker-tuning.output",
+                 "value": {"kind": "headphones"}}]},
+            {"id": 7, "info": {"props": {"node.name": engine.FILTER_NODE}}}])
+        live = engine.Live(lambda *a, **k: SimpleNamespace(stdout=dump))
+        self.assertEqual(live.find()[2], {"kind": "headphones"})
 
     def test_missing_filter(self):
         live = engine.Live(lambda *a, **k: SimpleNamespace(stdout="[]"))

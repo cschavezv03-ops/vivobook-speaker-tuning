@@ -10,7 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, VERSION, engine, surround_test, tuning  # noqa: E402
+from . import APP_ID, VERSION, engine, motion, surround_test, tuning  # noqa: E402
 
 PROFILES = {
     "dynamic": ("Dinámico", "starred-symbolic",
@@ -39,8 +39,26 @@ EFFECTS = {
     "leveler": ("Volumen uniforme",
                 "Reduce los saltos de volumen entre contenidos y escenas"),
 }
+KINDS = {
+    "headphones": "Auriculares",
+    "external": "Altavoces externos",
+    "off": "Sin cambios",
+}
+CONNECTIONS = {
+    "internal": ("audio-speakers-symbolic", ""),
+    "wired": ("audio-headphones-symbolic", ""),
+    "bluetooth": ("audio-headphones-symbolic", " · Bluetooth"),
+    "usb": ("audio-headset-symbolic", " · USB"),
+    "hdmi": ("video-display-symbolic", " · HDMI"),
+    "other": ("audio-card-symbolic", ""),
+}
 CSS = """
-.profile { padding: 14px 6px; border-radius: 14px; }
+.profile { padding: 14px 6px; border-radius: 14px;
+  transition: background 200ms ease-out, color 200ms ease-out,
+    box-shadow 200ms ease-out, transform 150ms ease-out; }
+window:not(.still) .profile:active { transform: scale(.96); }
+.output-icon, .fades { transition: background 250ms ease-out, color 250ms ease-out,
+  opacity 200ms ease-out; }
 .profile:checked { background: var(--accent-bg-color); color: var(--accent-fg-color); }
 .profile image { -gtk-icon-size: 24px; }
 .output-icon { -gtk-icon-size: 28px; padding: 12px; border-radius: 99px;
@@ -108,10 +126,6 @@ class EffectRow(Adw.PreferencesRow):
         self.scale.connect("value-changed", lambda s: changed(
             "amount", round(s.get_value(), 2)))
 
-    def show(self, on, amount):
-        self.switch.set_active(on)
-        self.scale.set_value(amount)
-
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app, settings, live):
@@ -120,6 +134,9 @@ class Window(Adw.ApplicationWindow):
                          width_request=420, height_request=400)
         self.settings, self.live = settings, live
         self.loading = False       # widgets are being filled, not edited
+        self.glide = motion.Glide(self, self.quietly)
+        self.output = {}
+        self.output_choices = [None, *KINDS]
         self.push_id = self.save_id = self.refresh_id = self.test_id = 0
         self.node = None
         self.watcher = None
@@ -157,8 +174,12 @@ class Window(Adw.ApplicationWindow):
             Gio.FileMonitorFlags.NONE)
         self.monitor.connect("changed", self.state_file_changed)
         self.connect("close-request", self.closing)
-        self.fill()
+        motion.follow(self, self.motion_changed)
+        self.fill(animate=False)
+        self.show_output()
         self.watch_audio()
+        self.background(lambda outputs=dict(settings.general["outputs"]):
+                        self.live.send_outputs(outputs), None)
         self.refresh()
 
     # -- layout -------------------------------------------------------------
@@ -172,9 +193,11 @@ class Window(Adw.ApplicationWindow):
         return bar
 
     def output_card(self):
-        self.output_icon = Gtk.Image(css_classes=["output-icon"])
-        self.output_name = Gtk.Label(xalign=0, css_classes=["title-3"], wrap=True)
-        self.output_state = Gtk.Label(xalign=0, css_classes=["dim-label"], wrap=True)
+        self.output_icon = Gtk.Image(css_classes=["output-icon"], valign=Gtk.Align.CENTER)
+        self.output_name = motion.FadingLabel(
+            xalign=0, css_classes=["title-3"], wrap=True)
+        self.output_state = motion.FadingLabel(
+            xalign=0, css_classes=["dim-label"], wrap=True)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True,
                        valign=Gtk.Align.CENTER)
         text.append(self.output_name)
@@ -210,9 +233,10 @@ class Window(Adw.ApplicationWindow):
             self.profile_buttons[key] = button
             flow.append(button)
             button.get_parent().set_focusable(False)
-        self.profile_text = Gtk.Label(xalign=0, wrap=True, hexpand=True,
-                                      css_classes=["dim-label"])
-        self.reset_button = Gtk.Button(label="Restablecer perfil", css_classes=["flat"],
+        self.profile_text = motion.FadingLabel(xalign=0, wrap=True, hexpand=True,
+                                               css_classes=["dim-label"])
+        self.reset_button = Gtk.Button(label="Restablecer perfil",
+                                       css_classes=["flat", "fades"],
                                        valign=Gtk.Align.CENTER)
         self.reset_button.connect("clicked", self.reset_profile)
         # Keeps its space while hidden, so nothing jumps while editing.
@@ -236,7 +260,8 @@ class Window(Adw.ApplicationWindow):
         self.ieq.connect("notify::active-name", self.ieq_changed)
         name_for(self.ieq, "Ecualizador inteligente")
         smart.append(self.ieq)
-        self.ieq_text = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label", "caption"])
+        self.ieq_text = motion.FadingLabel(xalign=0, wrap=True,
+                                           css_classes=["dim-label", "caption"])
         smart.append(self.ieq_text)
         group.add(Adw.PreferencesRow(activatable=False, child=smart))
 
@@ -296,33 +321,52 @@ class Window(Adw.ApplicationWindow):
     def listening_section(self):
         group = Adw.PreferencesGroup(title="Escucha",
                                      description="Se aplica a todos los perfiles")
-        self.headphones = Adw.SwitchRow(
-            title="Mejorar también los auriculares",
-            subtitle="Con cable. No usan el refuerzo de volumen de los altavoces")
-        self.headphones.connect("notify::active", self.general_changed, "headphones")
+        self.kind = Adw.ComboRow(title="Tipo de salida")
+        self.kind.connect("notify::selected", self.kind_changed)
         self.loudness = Adw.SwitchRow(
             title="Compensar a volumen bajo",
             subtitle="Refuerza los graves que el oído pierde al bajar el volumen")
         self.loudness.connect("notify::active", self.general_changed, "loudness")
-        group.add(self.headphones)
+        group.add(self.kind)
         group.add(self.loudness)
         return group
 
     # -- settings to widgets --------------------------------------------------
-    def fill(self):
-        self.loading = True
+    def quietly(self, action):
+        """Change widgets without taking it for an edit by the user."""
+        before, self.loading = self.loading, True
+        try:
+            action()
+        finally:
+            self.loading = before
+
+    def motion_changed(self, reduced):
+        (self.add_css_class if reduced else self.remove_css_class)("still")
+        for row in self.effects.values():
+            row.revealer.set_transition_type(
+                Gtk.RevealerTransitionType.CROSSFADE if reduced
+                else Gtk.RevealerTransitionType.SLIDE_DOWN)
+
+    def fill(self, animate=True):
+        self.quietly(self.fill_switches)
+        now = self.settings.current()
+        targets = [*zip(self.bands, now["geq"]),
+                   *((row.scale, now[f"{key}_amount"])
+                     for key, row in self.effects.items())]
+        if animate:
+            self.glide.to(targets)
+        else:
+            self.quietly(lambda: [s.set_value(v) for s, v in targets])
+        self.describe()
+
+    def fill_switches(self):
         general, now = self.settings.general, self.settings.current()
         self.master.set_active(general["enabled"])
-        self.headphones.set_active(general["headphones"])
         self.loudness.set_active(general["loudness"])
         self.profile_buttons[self.settings.profile].set_active(True)
         self.ieq.set_active_name(now["ieq"])
-        for scale, value in zip(self.bands, now["geq"]):
-            scale.set_value(value)
         for key, row in self.effects.items():
-            row.show(now[key], now[f"{key}_amount"])
-        self.loading = False
-        self.describe()
+            row.switch.set_active(now[key])
 
     def describe(self):
         """Refresh the texts that depend on the settings."""
@@ -349,6 +393,8 @@ class Window(Adw.ApplicationWindow):
 
     def setting_changed(self, key, value):
         if not self.loading:
+            if key.endswith("_amount"):
+                self.glide.yield_to(self.effects[key.removesuffix("_amount")].scale)
             self.settings.set(key, value)
             self.changed()
 
@@ -363,12 +409,29 @@ class Window(Adw.ApplicationWindow):
             self.fill()
             self.changed()
 
+    def kind_changed(self, *_):
+        index = self.kind.get_selected()
+        if self.loading or not self.output.get("optional") or index >= len(
+                self.output_choices):
+            return
+        outputs = self.settings.general["outputs"]
+        chosen = self.output_choices[index]
+        if chosen:
+            outputs[self.output["key"]] = chosen
+        else:
+            outputs.pop(self.output["key"], None)
+        copy = dict(outputs)
+        self.background(lambda: self.live.send_outputs(copy), None)
+        self.refresh_soon()
+        self.changed()
+
     def ieq_changed(self, *_):
         self.setting_changed("ieq", self.ieq.get_active_name())
 
     def band_changed(self, scale, index):
         if self.loading:
             return
+        self.glide.yield_to(scale)
         value = float(round(scale.get_value()))
         geq = self.settings.current()["geq"]
         if geq[index] != value:
@@ -465,48 +528,62 @@ class Window(Adw.ApplicationWindow):
 
     def refresh(self):
         self.refresh_id = 0
-        self.background(lambda: (*self.live.find(), self.live.default_sink()),
-                        self.refreshed)
+        self.background(self.live.find, self.refreshed)
         return GLib.SOURCE_REMOVE
 
     def refreshed(self, result):
-        node, values, sink = result
+        node, _, output = result
         self.banner.set_revealed(False)
         if self.node not in (None, node):   # the filter was restarted
             self.background(self.live.forget, None)
             self.push()
         self.node = node
-        if sink != self.settings.general["sink"]:
-            self.output = "other"
-        else:
-            self.output = "headphones" if values.get("Headphones", 0) > .5 else "speakers"
+        self.output = output or {}
         self.show_output()
 
-    output = "speakers"
-
     def show_output(self):
-        general = self.settings.general
-        name, icon = {
-            "speakers": ("Altavoces del portátil", "audio-speakers-symbolic"),
-            "headphones": ("Auriculares", "audio-headphones-symbolic"),
-            "other": ("Otra salida de audio", "audio-card-symbolic"),
-        }[self.output]
-        active = general["enabled"]
-        if self.output == "other":
-            text, active = "Suena sin cambios: HDMI y Bluetooth no se procesan", False
-        elif not active:
+        out = self.output
+        connection, kind = out.get("connection", "internal"), out.get("kind", "internal")
+        optional = out.get("optional", False)
+        icon, suffix = CONNECTIONS[connection]
+        if kind == "external" and connection != "hdmi":
+            icon = "audio-speakers-symbolic"
+        name = {"internal": "Altavoces del portátil",
+                "wired": "Auriculares con cable"}.get(connection) or out.get("name")
+
+        active = self.settings.general["enabled"] and kind != "off"
+        if not self.settings.general["enabled"]:
             text = "Sonido original"
-        elif self.output == "headphones" and not general["headphones"]:
-            text, active = "Sonido original en auriculares", False
-        else:
+        elif active:
             text = f"Sonido mejorado · {PROFILES[self.settings.profile][0]}"
+        elif optional:
+            text = "Sin cambios en esta salida"
+        elif connection == "bluetooth":
+            text = "En llamada: sin cambios"
+        else:
+            text = "Sonido multicanal: se envía sin cambios"
         self.output_icon.set_from_icon_name(icon)
         self.output_name.set_label(name)
-        self.output_state.set_label(text)
-        if active:
-            self.output_icon.remove_css_class("off")
+        self.output_state.set_label(text + suffix)
+        (self.output_icon.remove_css_class if active
+         else self.output_icon.add_css_class)("off")
+        self.quietly(lambda: self.show_kind(name, optional))
+
+    def show_kind(self, name, optional):
+        """Offer the kinds for the current output, or explain why not."""
+        self.kind.set_sensitive(optional)
+        auto = self.output.get("auto")
+        if optional:
+            labels = [f"Automático ({KINDS[auto].lower()})", *KINDS.values()]
+            chosen = self.settings.general["outputs"].get(self.output["key"])
+            self.kind.set_subtitle(f"Cómo tratar «{GLib.markup_escape_text(name)}»")
         else:
-            self.output_icon.add_css_class("off")
+            labels, chosen = ["Automático"], None
+            self.kind.set_subtitle("Se reconoce sola")
+        model = self.kind.get_model()
+        if model is None or [i.get_string() for i in model] != labels:
+            self.kind.set_model(Gtk.StringList.new(labels))
+        self.kind.set_selected(self.output_choices.index(chosen))
 
     def filter_missing(self):
         self.live.forget()

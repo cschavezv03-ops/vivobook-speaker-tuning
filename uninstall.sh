@@ -17,6 +17,7 @@ rm -f "$chain/speaker-tuning.conf" \
       "$data/applications/io.github.cschavezv03_ops.VivobookSound.desktop" \
       "$data/icons/hicolor/scalable/apps/io.github.cschavezv03_ops.VivobookSound.svg"
 rm -rf "$data/vivobook-speaker-tuning/app"
+wpctl settings --delete speaker-tuning.outputs >/dev/null 2>&1 || true
 systemctl --user daemon-reload
 if [ -n "$(ls -A "$chain" 2>/dev/null)" ]; then
     systemctl --user restart filter-chain.service   # other filters remain

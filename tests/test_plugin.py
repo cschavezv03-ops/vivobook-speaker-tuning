@@ -108,8 +108,8 @@ class Plugin(unittest.TestCase):
     def test_surround_keeps_mono_untouched(self):
         x = noise(db=-30)
         x[:, 1] = x[:, 0]
-        for hp in (0, 1):
-            y, lat = process(x, neutral(Surround=1, Headphones=hp))
+        for hp in (0, 1, 2):
+            y, lat = process(x, neutral(Surround=1, Output=hp))
             err = y[lat + 2048:] - x[2048:len(x) - lat]
             self.assertLess(np.abs(err).max(), 1e-4)
 
@@ -132,7 +132,7 @@ class Plugin(unittest.TestCase):
         for channel in (4, 6):  # RL alone is a 5.1 surround
             x = np.zeros((RATE, 8))
             x[:, channel] = noise(db=-30)[:, 0]
-            y, _ = process(x, neutral(Surround=1, Headphones=1))
+            y, _ = process(x, neutral(Surround=1, Output=1))
             y = y[RATE // 2:]
             spec = np.abs(np.fft.rfft(y, axis=0)) ** 2
             f = np.fft.rfftfreq(len(y), 1 / RATE)
@@ -156,9 +156,9 @@ class Plugin(unittest.TestCase):
     def test_full_scale_multichannel_does_not_clip(self):
         rng = np.random.default_rng(4)
         x = np.clip(rng.standard_normal((RATE, 8)), -1, 1)
-        for hp in (0, 1):
+        for hp in (0, 1, 2):
             y, _ = process(x, neutral(Surround=1, Surround_Boost=6, Pregain=6,
-                                      Headphones=hp, Ceiling=-0.3))
+                                      Output=hp, Ceiling=-0.3))
             self.assertLessEqual(np.abs(y).max(), 0.967)
 
     # -- dialogue, leveler, loudness ---------------------------------------
@@ -191,16 +191,19 @@ class Plugin(unittest.TestCase):
 
     # -- headphones ---------------------------------------------------------
     def test_headphones_skip_speaker_tuning_but_keep_user_eq(self):
-        ctl = neutral(Headphones=1, Pregain=6, MBC=1, Regulator=1, Thr_8=-40,
+        ctl = neutral(Output=1, Pregain=6, MBC=1, Regulator=1, Thr_8=-40,
                       Iso_8=1, EQ_8=6, User_8=3)
         y, _ = process(sine(1031, -20), ctl)
         self.assertAlmostEqual(level(y), -17, delta=0.2)
 
-    def test_headphones_can_be_left_unprocessed(self):
-        ctl = neutral(Headphones=1, User_8=6, Surround=1)
-        ctl["HP Process"] = 0
+    def test_external_speakers_skip_the_tuning_and_get_surround(self):
+        ctl = neutral(Output=2, Pregain=6, EQ_8=6, User_8=3)
         y, _ = process(sine(1031, -20), ctl)
-        self.assertAlmostEqual(level(y), -20, delta=0.1)
+        self.assertAlmostEqual(level(y), -17, delta=0.2)
+        x = np.zeros((RATE, 8))
+        x[:, 6] = noise(db=-30)[:, 0]
+        y, _ = process(x, neutral(Output=2, Surround=1))
+        self.assertGreater(y[RATE // 2:, 0].std(), 1.3 * y[RATE // 2:, 1].std())
 
 
 if __name__ == "__main__":

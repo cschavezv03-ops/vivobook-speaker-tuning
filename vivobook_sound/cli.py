@@ -34,6 +34,7 @@ def main(argv=None):
             settings.general["sink"] = args.sink
             settings.save()
             engine.write_filter(settings)
+            engine.Live().send_outputs(settings.general["outputs"])
             return 0
         if args.command in ("on", "off"):
             settings.general["enabled"] = args.command == "on"
@@ -41,13 +42,13 @@ def main(argv=None):
         elif args.command == "profile":
             settings.general["profile"] = args.name
             apply(settings)
-        values = engine.Live().find()[1]
+        _, values, output = engine.Live().find()
     except (tuning.TuningError, engine.EngineError) as err:
         print(f"speaker-tuning: {err}", file=sys.stderr)
         return 1
     print(f"{'on' if values.get('Enabled', 0) > 0.5 else 'off'}, "
           f"profile {settings.profile}, "
-          f"{'headphones' if values.get('Headphones', 0) > 0.5 else 'speakers'}")
+          f"output {(output or {}).get('kind', 'unknown')}")
     return 0
 
 

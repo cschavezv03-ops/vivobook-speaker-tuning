@@ -29,7 +29,7 @@ class Descriptor(C.Structure):
 
 
 def neutral(**extra):
-    ctl = {"Enabled": 1, "HP Process": 1, "Ceiling": 0, "Speaker Angle": 10,
+    ctl = {"Enabled": 1, "Ceiling": 0, "Speaker Angle": 10,
            "Level Target": -20}
     ctl.update({f"Freq {i}": f for i, f in enumerate(FREQ, 1)})
     ctl.update({f"MB Top {i}": b for i, b in enumerate((5, 11, 20), 1)})

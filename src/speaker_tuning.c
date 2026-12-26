@@ -2,7 +2,8 @@
  * speaker_tuning - laptop sound processor (LADSPA), 7.1 in, stereo out.
  *
  *   virtual surround -> dialogue -> leveler, adaptive EQ, user EQ, loudness
- *     -> speaker EQ, 3-group compressor, 20-band regulator (speakers only)
+ *     -> speaker EQ, 3-group compressor, 20-band regulator (internal
+ *        speakers only)
  *     -> look-ahead peak limiter
  *
  * Everything before the limiter is computed per STFT frame and applied once,
@@ -37,16 +38,19 @@
 #define FRONT_ANGLE 30.0f /* ITU-R BS.775 layout */
 #define SIDE_ANGLE 110.0f
 #define REAR_ANGLE 145.0f
+#define EXTERNAL_ANGLE 15.0f /* a TV or monitor at its usual distance */
 #define DOWNMIX 0.7071f
 #define SIDE_GAIN_MAX 2.5f /* 8 dB: bounds the ill-conditioned low end */
 #define DIALOG_RANGE_DB 9.0f
 #define LEVEL_GATE -60.0f
 #define LOUD_ATTEN_MAX 30.0f
 
+enum { OUT_INTERNAL, OUT_HEADPHONES, OUT_EXTERNAL };
+
 enum {
     P_IN, /* FL FR FC LFE RL RR SL SR, PipeWire's 7.1 order */
     P_OUT_L = P_IN + 2 * PAIRS, P_OUT_R, P_LATENCY,
-    P_ENABLED, P_HEADPHONES, P_HP_PROCESS,
+    P_ENABLED, P_OUTPUT,
     P_PREGAIN, P_CEILING, P_IEQ_AMOUNT, P_MBC_ON, P_REG_ON,
     P_SURROUND, P_SURROUND_BOOST, P_SPEAKER_ANGLE,
     P_DIALOG, P_LEVELER, P_LEVEL_TARGET, P_ATTENUATION,
@@ -346,17 +350,17 @@ static void update_ieq(Tuning *t, const float *power, float amount)
 /* Combine the stages into one gain (dB) per band; the regulator's own gain
  * stays in reg_gain because it is spread over the bins differently. */
 static void compute_gains(Tuning *t, const float *power, float *gain,
-                          int headphones)
+                          int internal)
 {
-    /* The tuning describes the internal speakers; headphones skip it. */
-    float pre = headphones ? 0 : *t->port[P_PREGAIN], level[BANDS];
+    /* The tuning describes the internal speakers; other outputs skip it. */
+    float pre = internal ? *t->port[P_PREGAIN] : 0, level[BANDS];
     float atten = clampf(*t->port[P_ATTENUATION], 0, LOUD_ATTEN_MAX);
 
     update_ieq(t, power, *t->port[P_IEQ_AMOUNT]);
     for (int b = 0; b < BANDS; b++) {
         gain[b] = pre + t->level_gain + t->ieq_gain[b] + *t->port[P_USER + b]
                 + atten * *t->port[P_LOUD + b];
-        if (!headphones)
+        if (internal)
             gain[b] += *t->port[P_EQ + b];
         level[b] = power_db(power[b]) + gain[b];
     }
@@ -368,7 +372,7 @@ static void compute_gains(Tuning *t, const float *power, float *gain,
         for (; b < top && b < BANDS; b++)
             sum += pow(10.0, level[b] / 10.0);
         float goal = 0;
-        if (!headphones && *t->port[P_MBC_ON] > 0.5f)
+        if (internal && *t->port[P_MBC_ON] > 0.5f)
             goal = -reduction(power_db(sum), *t->port[P_MB_THR + g],
                               *t->port[P_MB_SLOPE + g], MBC_KNEE_DB);
         t->mbc_gain[g] += frame_coef(t, goal < t->mbc_gain[g] ? 0.05f : 0.1f)
@@ -381,7 +385,7 @@ static void compute_gains(Tuning *t, const float *power, float *gain,
 
     /* Isolated bands are limited alone; the rest partly move together. */
     float red[BANDS], linked = 0;
-    int on = !headphones && *t->port[P_REG_ON] > 0.5f;
+    int on = internal && *t->port[P_REG_ON] > 0.5f;
     for (int i = 0; i < BANDS; i++) {
         red[i] = on ? reduction(level[i], *t->port[P_THR + i], 0, REG_KNEE_DB)
                     : 0;
@@ -402,7 +406,7 @@ static float at_bin(const Tuning *t, const float *gain, int k)
     return gain[lo] + t->bin_frac[k] * (gain[lo + 1] - gain[lo]);
 }
 
-static void process_frame(Tuning *t, int enabled, int headphones)
+static void process_frame(Tuning *t, int enabled, int output)
 {
     static const float norm = 8.0f / ((float)N * N); /* full-scale sine = 0 dB */
     float re[N], im[N];
@@ -415,8 +419,11 @@ static void process_frame(Tuning *t, int enabled, int headphones)
         t->sides = 1;
     else if (t->idle[2] >= N)
         t->sides = 0;
-    update_virtualizer(t, headphones, enabled ? *t->port[P_SURROUND] : 0,
-                       *t->port[P_SURROUND_BOOST], *t->port[P_SPEAKER_ANGLE]);
+    update_virtualizer(t, output == OUT_HEADPHONES,
+                       enabled ? *t->port[P_SURROUND] : 0,
+                       *t->port[P_SURROUND_BOOST],
+                       output == OUT_EXTERNAL ? EXTERNAL_ANGLE
+                                              : *t->port[P_SPEAKER_ANGLE]);
 
     memset(mid, 0, sizeof mid);
     memset(left, 0, sizeof left); /* holds the side signal until the end */
@@ -465,7 +472,7 @@ static void process_frame(Tuning *t, int enabled, int headphones)
         power[b] = fmaxf(pl[b], pr[b]);
     }
     update_leveler(t, pl, pr, *t->port[P_LEVELER], *t->port[P_LEVEL_TARGET]);
-    compute_gains(t, power, gain, headphones);
+    compute_gains(t, power, gain, output == OUT_INTERNAL);
 
     const float scale = 1.0f / (2.0f * N);
     for (int k = 0; k <= HALF; k++) {
@@ -587,9 +594,8 @@ static void connect_port(LADSPA_Handle h, unsigned long port, LADSPA_Data *data)
 static void run(LADSPA_Handle h, unsigned long count)
 {
     Tuning *t = h;
-    int headphones = *t->port[P_HEADPHONES] > 0.5f;
-    int enabled = *t->port[P_ENABLED] > 0.5f
-               && (!headphones || *t->port[P_HP_PROCESS] > 0.5f);
+    int output = (int)(*t->port[P_OUTPUT] + 0.5f);
+    int enabled = *t->port[P_ENABLED] > 0.5f;
     float ceiling = from_db(clampf(*t->port[P_CEILING], -12, 0));
 
     if (t->port[P_LATENCY])
@@ -610,7 +616,7 @@ static void run(LADSPA_Handle h, unsigned long count)
         t->pos = (p + 1) % N;
         if (++t->hop_count == HOP) {
             t->hop_count = 0;
-            process_frame(t, enabled, headphones);
+            process_frame(t, enabled, output);
         }
         limit(t, enabled ? ceiling : 1.0f, &ol, &or);
         t->port[P_OUT_L][i] = ol;
@@ -646,7 +652,7 @@ __attribute__((constructor)) static void init_descriptor(void)
 {
     static const char *fixed[P_MB_TOP] = {
         "In FL", "In FR", "In FC", "In LFE", "In RL", "In RR", "In SL", "In SR",
-        "Out L", "Out R", "latency", "Enabled", "Headphones", "HP Process",
+        "Out L", "Out R", "latency", "Enabled", "Output",
         "Pregain", "Ceiling", "IEQ Amount", "MBC", "Regulator",
         "Surround", "Surround Boost", "Speaker Angle",
         "Dialog", "Leveler", "Level Target", "Attenuation",

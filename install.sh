@@ -46,7 +46,6 @@ mkdir -p "$conf/pipewire/filter-chain.conf.d" "$conf/wireplumber/wireplumber.con
          "$conf/systemd/user/filter-chain.service.d"
 rm -rf "$app/app"
 install -Dm644 -t "$app/app/vivobook_sound" vivobook_sound/*.py
-PYTHONPATH=$app/app python3 -m vivobook_sound.cli setup --sink "$sink"
 install -Dm755 build/speaker_tuning.so "$HOME/.local/lib/ladspa/speaker_tuning.so"
 mkdir -p "$HOME/.local/bin"
 for command in cli:speaker-tuning app:vivobook-sound; do
@@ -66,7 +65,7 @@ cat > "$conf/wireplumber/wireplumber.conf.d/speaker-tuning.conf" <<CONF
 wireplumber.components = [
   {
     name = speaker-tuning.lua, type = script/lua
-    arguments = { target.sink = "$sink" }
+    arguments = { internal.sink = "$sink" }
     provides = custom.speaker-tuning
   }
   # A "wants" loads the script without making WirePlumber depend on it: if the
@@ -79,6 +78,14 @@ wireplumber.components = [
 wireplumber.profiles = {
   main = { custom.speaker-tuning-loader = required }
 }
+wireplumber.settings.schema = {
+  speaker-tuning.outputs = {
+    name = "Speaker tuning outputs"
+    description = "Kind of each output, when it is not the detected one"
+    type = "object"
+    default = {}
+  }
+}
 CONF
 cat > "$conf/systemd/user/filter-chain.service.d/speaker-tuning.conf" <<'CONF'
 [Service]
@@ -87,6 +94,7 @@ CONF
 
 systemctl --user daemon-reload
 systemctl --user restart wireplumber
+PYTHONPATH=$app/app python3 -m vivobook_sound.cli setup --sink "$sink"
 systemctl --user enable filter-chain.service
 systemctl --user restart filter-chain.service
 

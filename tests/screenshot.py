@@ -11,21 +11,20 @@ sys.path.insert(0, str(ROOT))
 from vivobook_sound import app, engine, tuning  # noqa: E402
 from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 
-SINK = "speakers"
 OUT = pathlib.Path(sys.argv[1])
 
 
 class FakeLive(engine.Live):
-    headphones = 0.0
+    output = {"kind": "internal", "connection": "internal"}
 
     def find(self):
-        return 1, {"Headphones": self.headphones}
+        return 1, {}, self.output
 
     def push(self, controls):
         pass
 
-    def default_sink(self):
-        return SINK
+    def send_outputs(self, outputs):
+        pass
 
 
 def shoot(window, name):
@@ -47,7 +46,6 @@ def run(application):
     engine.write_filter = lambda settings: None
     state = pathlib.Path(tempfile.mkdtemp()) / "state.json"
     settings = engine.Settings(tuning.read(engine.TUNING_FILE), state)
-    settings.general["sink"] = SINK
     live = FakeLive()
     window = app.Window(application, settings, live)
     window.set_default_size(820, 900)
@@ -66,7 +64,9 @@ def run(application):
 
     def dark():
         manager.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
-        live.headphones = 1.0
+        live.output = {"key": "buds", "kind": "headphones", "auto": "headphones",
+                       "connection": "bluetooth", "optional": True,
+                       "name": "Galaxy Buds Live"}
         window.refresh()
 
     def off():

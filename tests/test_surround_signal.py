@@ -21,8 +21,8 @@ class SurroundSignal(unittest.TestCase):
                 x = np.frombuffer(f.readframes(f.getnframes()), "<i2")
         x = x.reshape(-1, 8) / 32768
         self.assertLess(np.abs(x).max(), 0.2)
-        for hp in (0, 1):
-            y, lat = process(x, neutral(Surround=0.7, Headphones=hp))
+        for hp in (0, 1, 2):
+            y, lat = process(x, neutral(Surround=0.7, Output=hp))
             size = int(RATE * surround_test.STEP)
             for i, (name, _) in enumerate(surround_test.POSITIONS):
                 part = y[lat + i * size:lat + (i + 1) * size]
