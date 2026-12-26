@@ -5,7 +5,9 @@ restores the previous default. Sound is interrupted for a few seconds.
 
     python3 tests/outputs_check.py
 """
+import json
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -34,6 +36,13 @@ def run(*cmd):
     return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
 
 
+def preferred():
+    """The output the user pinned, or None if the system chooses."""
+    found = re.search(r"key:'default.configured.audio.sink' value:'(.*?)' type",
+                      run("pw-metadata", "0", "default.configured.audio.sink"))
+    return json.loads(found[1])["name"] if found else None
+
+
 def links(node):
     """Names of the nodes that feed `node`."""
     out, here = set(), False
@@ -48,7 +57,7 @@ def links(node):
 def main():
     live, failures = engine.Live(), 0
     settings = engine.Settings(tuning.read(engine.TUNING_FILE))
-    before = run("pactl", "get-default-sink")
+    before, pinned = run("pactl", "get-default-sink"), preferred()
     modules = []
     silence = subprocess.Popen(["pacat", "--raw", "--client-name=check", "/dev/zero"])
 
@@ -79,11 +88,17 @@ def main():
             expect(f"{name} -> {chosen}", name, chosen, "bluetooth")
     finally:
         live.send_outputs(settings.general["outputs"])
-        run("pactl", "set-default-sink", before)
+        # Pinning an output that was not pinned would stop the system from
+        # switching to headphones when they connect.
+        run("wpctl", "clear-default")
+        if pinned:
+            run("pactl", "set-default-sink", pinned)
         for module in modules:
             run("pactl", "unload-module", module)
     expect("back to the previous output", before, live.find()[2]["auto"],
            live.find()[2]["connection"])
+    failures += preferred() != pinned
+    print("ok " if preferred() == pinned else "BAD", "preference restored:", pinned)
     silence.kill()
     print("failures:", failures)
     return bool(failures)
