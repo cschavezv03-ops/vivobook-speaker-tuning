@@ -1,0 +1,238 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: vivobook-speaker-tuning\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Dynamic"
+msgstr "Dynamisch"
+
+msgid "For everyday use: clear voices and a wide sound."
+msgstr "Für jeden Tag: klare Stimmen und weiter Klang."
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Surround, clear dialogue and an even volume between scenes."
+msgstr "Surround, klare Dialoge und gleichmäßige Lautstärke zwischen Szenen."
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "True to the original mix, without spatial effects."
+msgstr "Nah am Originalmix, ohne Raumeffekte."
+
+msgid "Game"
+msgstr "Spiel"
+
+msgid "Surround to locate sounds, leaving voices untouched."
+msgstr "Surround zum Orten von Geräuschen, Stimmen bleiben unverändert."
+
+msgid "Voice"
+msgstr "Sprache"
+
+msgid "Calls, lessons and podcasts: words come first."
+msgstr "Anrufe, Unterricht und Podcasts: Das Wort steht im Vordergrund."
+
+msgid "Custom"
+msgstr "Eigenes"
+
+msgid "Your own combination, from a neutral starting point."
+msgstr "Ihre eigene Kombination, ausgehend von neutralen Werten."
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "No automatic tone adjustment."
+msgstr "Keine automatische Klanganpassung."
+
+msgid "Detailed"
+msgstr "Detailliert"
+
+msgid "More presence and brightness."
+msgstr "Mehr Präsenz und Brillanz."
+
+msgid "Balanced"
+msgstr "Ausgewogen"
+
+msgid "Bass, voices and treble in balance."
+msgstr "Bässe, Stimmen und Höhen im Gleichgewicht."
+
+msgid "Warm"
+msgstr "Warm"
+
+msgid "More body and softer treble."
+msgstr "Mehr Fülle und sanfte Höhen."
+
+msgid "Surround sound"
+msgstr "Surround-Klang"
+
+msgid "Widens the scene and places the channels of 5.1 and 7.1 movies"
+msgstr "Erweitert die Bühne und platziert die Kanäle von 5.1- und 7.1-Filmen"
+
+msgid "Dialogue boost"
+msgstr "Dialoge hervorheben"
+
+msgid "Brings voices out over music and effects"
+msgstr "Hebt Stimmen von Musik und Effekten ab"
+
+msgid "Even volume"
+msgstr "Gleichmäßige Lautstärke"
+
+msgid "Reduces volume jumps between contents and scenes"
+msgstr "Verringert Lautstärkesprünge zwischen Inhalten und Szenen"
+
+msgid "Headphones"
+msgstr "Kopfhörer"
+
+msgid "External speakers"
+msgstr "Externe Lautsprecher"
+
+msgid "Unchanged"
+msgstr "Unverändert"
+
+msgid "Subtle"
+msgstr "Dezent"
+
+msgid "Intense"
+msgstr "Intensiv"
+
+msgid "The sound processor is stopped"
+msgstr "Die Klangverarbeitung ist angehalten"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "About Vivobook Sound"
+msgstr "Info zu Vivobook Sound"
+
+msgid "Main menu"
+msgstr "Hauptmenü"
+
+msgid "Switch between enhanced and original"
+msgstr "Zwischen verbessert und original wechseln"
+
+msgid "Enhanced sound"
+msgstr "Verbesserter Klang"
+
+msgid "Reset profile"
+msgstr "Profil zurücksetzen"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Equalizer"
+msgstr "Equalizer"
+
+msgid "Smart equalizer"
+msgstr "Intelligenter Equalizer"
+
+msgid "Your equalization"
+msgstr "Ihre Einstellung"
+
+msgid "Set to zero"
+msgstr "Auf null setzen"
+
+msgid "Bass  ←  frequency (Hz)  →  Treble"
+msgstr "Bässe  ←  Frequenz (Hz)  →  Höhen"
+
+msgid "Effects"
+msgstr "Effekte"
+
+msgid "Test"
+msgstr "Testen"
+
+msgid "Plays sounds around you"
+msgstr "Spielt Töne rund um Sie ab"
+
+msgid "Listening"
+msgstr "Wiedergabe"
+
+msgid "Applies to every profile"
+msgstr "Gilt für alle Profile"
+
+msgid "Output type"
+msgstr "Art der Ausgabe"
+
+msgid "Compensate at low volume"
+msgstr "Bei geringer Lautstärke ausgleichen"
+
+msgid "Restores the bass the ear loses when the volume is low"
+msgstr "Verstärkt Bässe, die das Ohr bei geringer Lautstärke verliert"
+
+msgid "Laptop speakers"
+msgstr "Laptop-Lautsprecher"
+
+msgid "Wired headphones"
+msgstr "Kabelgebundene Kopfhörer"
+
+msgid "Original sound"
+msgstr "Originalklang"
+
+msgid "Unchanged on this output"
+msgstr "Bei dieser Ausgabe unverändert"
+
+msgid "In a call: unchanged"
+msgstr "Im Anruf: unverändert"
+
+msgid "Multichannel sound: sent unchanged"
+msgstr "Mehrkanalton: wird unverändert ausgegeben"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Recognized on its own"
+msgstr "Wird selbst erkannt"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "The speaker tuning is missing"
+msgstr "Die Lautsprecherabstimmung fehlt"
+
+msgid "Run install.sh to copy it from your Windows partition."
+msgstr "Führen Sie install.sh aus, um sie von Ihrer Windows-Partition zu kopieren."
+
+msgid "Intensity: {name}"
+msgstr "Intensität: {name}"
+
+msgid "{frequency} hertz, in decibels"
+msgstr "{frequency} Hertz, in Dezibel"
+
+msgid "{profile} profile reset"
+msgstr "Profil {profile} zurückgesetzt"
+
+msgid "Could not save: {reason}"
+msgstr "Speichern nicht möglich: {reason}"
+
+msgid "How to treat “{device}”"
+msgstr "Umgang mit „{device}“"
+
+msgid "Recognized as: {kind}"
+msgstr "Erkannt als: {kind}"
+
+msgid "Uses the speaker tuning the manufacturer includes for your laptop. Not affiliated with Dolby or ASUS, and contains none of their code."
+msgstr "Verwendet die Lautsprecherabstimmung, die der Hersteller für Ihren Laptop mitliefert. Steht in keiner Verbindung zu Dolby oder ASUS und enthält keinen Code von ihnen."
+
+msgid "Front left"
+msgstr "Vorne links"
+
+msgid "Center"
+msgstr "Mitte"
+
+msgid "Front right"
+msgstr "Vorne rechts"
+
+msgid "Side right"
+msgstr "Seite rechts"
+
+msgid "Rear right"
+msgstr "Hinten rechts"
+
+msgid "Rear left"
+msgstr "Hinten links"
+
+msgid "Side left"
+msgstr "Seite links"

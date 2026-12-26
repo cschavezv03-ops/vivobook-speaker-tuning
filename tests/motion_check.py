@@ -66,9 +66,12 @@ def check(window, settings):
         gtk.set_property(motion.REDUCED, 1)
         seen, end = switch(high)
         expect("reduced motion: immediate", seen[0] == 10, seen[:2])
-        expect("reduced motion: no scaling", window.has_css_class("still"), "")
+        revealer = window.effects["surround"].revealer
+        expect("reduced motion: rows fade", revealer.get_transition_type()
+               == Gtk.RevealerTransitionType.CROSSFADE, "")
         gtk.set_property(motion.REDUCED, 0)
-        expect("back to normal", not window.has_css_class("still"), "")
+        expect("back to normal", revealer.get_transition_type()
+               == Gtk.RevealerTransitionType.SLIDE_DOWN, "")
         switch(low)
 
     high.set_active(True)

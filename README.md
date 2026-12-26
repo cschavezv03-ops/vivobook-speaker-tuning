@@ -17,8 +17,14 @@ subsistema `1043:3241`) con Fedora 45, PipeWire 1.6, WirePlumber 0.5 y GNOME.
 - **Películas y juegos 5.1/7.1:** cada canal se sitúa alrededor de ti.
 - **Cualquier salida:** altavoces del portátil, auriculares con cable, Bluetooth, USB
   (también adaptadores de 2,4 GHz) y HDMI. El cambio es automático.
-- **Se integra con el escritorio:** respeta el tema, las animaciones y la preferencia
-  de movimiento reducido del sistema.
+- **Se adapta a cada GNOME:** tema claro u oscuro, color de énfasis, contraste alto,
+  tamaño del texto, iconos, botones de la ventana y animaciones del sistema.
+- **Cinco idiomas:** inglés, español, portugués, francés y alemán, según el del
+  sistema. Con cualquier otro se usa el inglés.
+
+Los efectos de ventana (abrir, minimizar, mover) los aplica GNOME con las extensiones
+que tenga cada equipo; la app no los imita ni depende de ninguna. Dentro usa las
+animaciones de libadwaita y respeta «reducir movimiento» y las animaciones apagadas.
 
 ## Salidas
 
@@ -77,6 +83,7 @@ Para comparar con justicia, iguala el volumen: lo más fuerte suele parecer mejo
 | `vivobook_sound/tuning.py` | Lee el XML de Dolby |
 | `vivobook_sound/engine.py` | Ajustes, configuración del filtro y cambios en vivo |
 | `vivobook_sound/app.py`, `motion.py` | Interfaz GTK 4 / libadwaita y animaciones |
+| `vivobook_sound/i18n.py`, `locale/*.po` | Idiomas; para añadir uno, basta otro archivo `.po` |
 | `wireplumber/speaker-tuning.lua` | Reconoce la salida en uso y mueve el filtro hasta ella |
 | `tools/find-tuning.sh` | Localiza el ajuste en Windows |
 
@@ -90,6 +97,7 @@ sonido sigue sin él. La base acústica y las fuentes están en
 make test
 python3 tests/screenshot.py CARPETA
 python3 tests/motion_check.py     # animaciones
+python3 tests/ui_check.py         # idiomas, tamaños de texto y anchos
 python3 tests/outputs_check.py    # tipos de salida; corta el sonido unos segundos
 journalctl --user -u filter-chain -u wireplumber -b
 ```

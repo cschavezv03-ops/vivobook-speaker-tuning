@@ -1,5 +1,7 @@
+import ast
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -10,7 +12,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 from host import FREQ, neutral, process  # noqa: E402
-from vivobook_sound import engine, hearing, tuning  # noqa: E402
+from vivobook_sound import engine, hearing, i18n, surround_test, tuning  # noqa: E402
 
 ROW = ",".join(["16"] * 20)
 
@@ -192,6 +194,39 @@ class Live(unittest.TestCase):
         live = engine.Live(lambda *a, **k: SimpleNamespace(stdout="[]"))
         with self.assertRaises(engine.EngineError):
             live.push({"A": 1})
+
+
+class Languages(unittest.TestCase):
+    SOURCE = pathlib.Path(engine.__file__).parent
+
+    def used(self):
+        """Every text the window passes to _()."""
+        found = {name for name, _ in surround_test.POSITIONS}
+        for node in ast.walk(ast.parse((self.SOURCE / "app.py").read_text())):
+            if (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_"
+                    and isinstance(node.args[0], ast.Constant)):
+                found.add(node.args[0].value)
+        return found
+
+    def test_every_text_is_translated(self):
+        files = sorted(i18n.FOLDER.glob("*.po"))
+        self.assertLessEqual({"de", "es", "fr", "pt"}, {f.stem for f in files})
+        for file in files:
+            messages = i18n.read(file)
+            self.assertEqual(set(messages), self.used(), file.stem)
+            for source, text in messages.items():
+                self.assertTrue(text, source)
+                self.assertEqual(re.findall(r"{\w+}", text),
+                                 re.findall(r"{\w+}", source))
+
+    def test_choice_follows_the_desktop(self):
+        for names, expected in (
+                (["es_EC.UTF-8", "es_EC", "es", "C"], "es"),
+                (["pt_PT.UTF-8", "pt", "C"], "pt"), (["de_AT@euro", "C"], "de"),
+                (["en_US.UTF-8", "en", "C"], "en"), (["it_IT", "it", "C"], "en"),
+                (["ca_ES", "ca", "fr", "C"], "fr"), (["en_GB", "es", "C"], "en"),
+                (["C"], "en")):
+            self.assertEqual(i18n.choose(names), expected, names)
 
 
 if __name__ == "__main__":

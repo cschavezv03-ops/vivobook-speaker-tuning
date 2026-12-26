@@ -1,10 +1,22 @@
 [Desktop Entry]
 Type=Application
 Name=Vivobook Sound
-GenericName=Ecualizador y sonido envolvente
-Comment=Perfiles, ecualizador y sonido envolvente para tu portátil
+GenericName=Equalizer and surround sound
+GenericName[es]=Ecualizador y sonido envolvente
+GenericName[pt]=Equalizador e som surround
+GenericName[fr]=Égaliseur et son surround
+GenericName[de]=Equalizer und Surround-Klang
+Comment=Profiles, equalizer and surround sound for your laptop
+Comment[es]=Perfiles, ecualizador y sonido envolvente para tu portátil
+Comment[pt]=Perfis, equalizador e som surround para o seu notebook
+Comment[fr]=Profils, égaliseur et son surround pour votre ordinateur portable
+Comment[de]=Profile, Equalizer und Surround-Klang für Ihren Laptop
 Exec=vivobook-sound
 Icon=io.github.cschavezv03_ops.VivobookSound
 Categories=AudioVideo;Audio;Mixer;GTK;
-Keywords=sonido;audio;ecualizador;altavoces;auriculares;envolvente;dolby;atmos;
+Keywords=sound;audio;equalizer;speakers;headphones;surround;dolby;atmos;
+Keywords[es]=sonido;audio;ecualizador;altavoces;auriculares;envolvente;dolby;atmos;
+Keywords[pt]=som;áudio;equalizador;alto-falantes;fones;surround;dolby;atmos;
+Keywords[fr]=son;audio;égaliseur;haut-parleurs;casque;surround;dolby;atmos;
+Keywords[de]=Ton;Klang;Audio;Equalizer;Lautsprecher;Kopfhörer;Surround;Dolby;Atmos;
 StartupNotify=true

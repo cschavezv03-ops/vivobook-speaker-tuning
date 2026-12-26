@@ -39,10 +39,7 @@ def shoot(window, name):
 
 
 def run(application):
-    app_css = app.Gtk.CssProvider()
-    app_css.load_from_string(app.CSS)
-    Gtk.StyleContext.add_provider_for_display(
-        app.Gdk.Display.get_default(), app_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    app.load_css()
     engine.write_filter = lambda settings: None
     state = pathlib.Path(tempfile.mkdtemp()) / "state.json"
     settings = engine.Settings(tuning.read(engine.TUNING_FILE), state)

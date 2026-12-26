@@ -46,6 +46,7 @@ mkdir -p "$conf/pipewire/filter-chain.conf.d" "$conf/wireplumber/wireplumber.con
          "$conf/systemd/user/filter-chain.service.d"
 rm -rf "$app/app"
 install -Dm644 -t "$app/app/vivobook_sound" vivobook_sound/*.py
+install -Dm644 -t "$app/app/vivobook_sound/locale" vivobook_sound/locale/*.po
 install -Dm755 build/speaker_tuning.so "$HOME/.local/lib/ladspa/speaker_tuning.so"
 mkdir -p "$HOME/.local/bin"
 for command in cli:speaker-tuning app:vivobook-sound; do

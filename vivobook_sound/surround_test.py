@@ -8,9 +8,9 @@ RATE = 48000
 STEP = 0.7       # seconds between positions
 LEVEL = 0.05     # about -26 dBFS: clearly audible, never loud
 CHANNELS = 8     # FL FR FC LFE RL RR SL SR
-POSITIONS = [("Frontal izquierdo", 0), ("Centro", 2), ("Frontal derecho", 1),
-             ("Lateral derecho", 7), ("Trasero derecho", 5),
-             ("Trasero izquierdo", 4), ("Lateral izquierdo", 6)]
+# Names are shown translated by the window.
+POSITIONS = [("Front left", 0), ("Center", 2), ("Front right", 1), ("Side right", 7),
+             ("Rear right", 5), ("Rear left", 4), ("Side left", 6)]
 
 
 def write(path):

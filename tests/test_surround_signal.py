@@ -27,9 +27,9 @@ class SurroundSignal(unittest.TestCase):
             for i, (name, _) in enumerate(surround_test.POSITIONS):
                 part = y[lat + i * size:lat + (i + 1) * size]
                 diff = 20 * np.log10(part[:, 0].std() / part[:, 1].std())
-                if "izquierdo" in name:
+                if "left" in name:
                     self.assertGreater(diff, 1.5, name)
-                elif "derecho" in name:
+                elif "right" in name:
                     self.assertLess(diff, -1.5, name)
                 else:
                     self.assertAlmostEqual(diff, 0, delta=0.1)
