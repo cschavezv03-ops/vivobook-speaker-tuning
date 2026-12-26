@@ -1,3 +1,5 @@
+**Español** · [English](README.en.md)
+
 # Vivobook Sound
 
 Mejora el sonido de tu portátil en Fedora: perfiles, ecualizador y sonido envolvente
